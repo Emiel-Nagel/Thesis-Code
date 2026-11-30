@@ -13,7 +13,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from thesis_code import SRNN
-from thesis_code import datasets
+from thesis_code import tasks
 from thesis_code.build_net import build_srnns
 from thesis_code.configs import RecurrentLayerConfig, SamplingConfig
 from thesis_code.training import compute_loss, measure_accuracy, Regularizer, test_net
@@ -44,8 +44,8 @@ class RateTracker:
         return self.ema_dn() / self.ema_dt()
 
 # The set_experiment API creates a new experiment if it doesn't exist.
-mlflow.set_tracking_uri("http://127.0.0.1:5000")
-mlflow.set_experiment("SRNN-training Experiment 1")
+mlflow.set_tracking_uri("https://ml-database.nowherenear.dev")
+mlflow.set_experiment("SRNN-training Experiment 3")
 
 mlflow.config.enable_system_metrics_logging()
 mlflow.config.set_system_metrics_sampling_interval(1)
@@ -58,10 +58,15 @@ torch.set_num_threads(4)
 
 device = torch.device("cuda") if torch.cuda.is_available() else torch.device("mps") if torch.backends.mps.is_available() else torch.device("cpu")
 
-SHD_trainloader, SHD_testloader, input_dim, classes = datasets.get_SHD_dataset(
+# SHD_trainloader, SHD_testloader, input_dim, classes = datasets.get_SHD_dataset(
+#     batch_size=128,
+#     device=device,
+#     n_timepoints=200,
+# )
+task = tasks.ClassifySHD(
     batch_size=128,
-    device=device,
     n_timepoints=200,
+    device=device,
 )
 
 output_dir = Path("./mlflow_outputs")
@@ -96,8 +101,8 @@ with mlflow.start_run(run_name=run_name) as run:
 
         net = build_srnns(
             dt=0.001,
-            input_dim=input_dim,
-            output_dim=len(classes),
+            input_dim=task.input_dim,
+            output_dim=task.output_dim,
             recurrent_layer_cfgs=[RecurrentLayerConfig(
                 n_neurons = 128,
                 p_pv = 0.25,
@@ -141,7 +146,7 @@ with mlflow.start_run(run_name=run_name) as run:
 
                 losses, accs = [], []
                 tracker = RateTracker()
-                for iteration, (data, targets) in enumerate(SHD_trainloader):
+                for iteration, (data, targets) in enumerate(task.trainloader):
                     mlflow.log_metric("it/s", tracker.update(iteration), step=iteration, run_id=seed_run.info.run_id)
 
                     net.reset()
@@ -167,7 +172,7 @@ with mlflow.start_run(run_name=run_name) as run:
                     acc = measure_accuracy(mem_outs.detach(), targets)
                     accs.append(acc)
 
-                acc_test, loss_test = test_net(net, SHD_testloader)
+                acc_test, loss_test = test_net(net, task)
 
                 print("Logging metrics")
                 max_grad, avg_grad = get_gradients(net)
