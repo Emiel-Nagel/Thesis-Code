@@ -1,5 +1,6 @@
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
 import mlflow
 import numpy as np
@@ -7,13 +8,10 @@ from tqdm.std import EMA
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import time
-from dataclasses import dataclass, field
 
 from .srnn import SRNN
 from .recording import Recorder
-from .run_logging import Logger
 from .tasks import Task
-from .datasets import DatasetConfig, PreparedLoader
 
 def get_timestamp() -> int:
     return int(datetime.now(tz=ZoneInfo("Europe/Amsterdam")).timestamp() * 1000)
@@ -101,7 +99,7 @@ def test_net(net: SRNN, task: Task, max_iters: int = None) -> tuple[float, float
 
     return acc / len(task.testloader), loss / len(task.testloader)
 
-def train_net(net: SRNN, seed_id: str, device: torch.device, trainloader: PreparedLoader, testloader: PreparedLoader, lr: float = 1e-3, n_epochs: int = 1, 
+def train_net(net: SRNN, task: Task, seed_id: str, device: torch.device, lr: float = 1e-3, n_epochs: int = 1, 
         separate_timesteps: bool = False, regularizer: Regularizer = None, recorder: Recorder = None,
     ) -> tuple[SRNN, torch.optim.Optimizer, Recorder]:
     optimizer = torch.optim.Adam(net.parameters(), lr=lr)
@@ -111,7 +109,7 @@ def train_net(net: SRNN, seed_id: str, device: torch.device, trainloader: Prepar
 
         losses, accs = [], []
         tracker = RateTracker()
-        for iteration, (data, targets) in enumerate(trainloader):
+        for iteration, (data, targets) in enumerate(task.trainloader):
             mlflow.log_metric("it/s", tracker.update(iteration), step=iteration, run_id=seed_id)
 
             net.reset()
@@ -119,7 +117,6 @@ def train_net(net: SRNN, seed_id: str, device: torch.device, trainloader: Prepar
             spk_outs, mem_outs, hidden_spks, hidden_mems = forward_fn(data)
 
             loss_val = task.compute_loss(mem_outs, targets)
-            
             if regularizer is not None:
                 loss_val = loss_val +  regularizer(hidden_spks)
 
@@ -131,14 +128,12 @@ def train_net(net: SRNN, seed_id: str, device: torch.device, trainloader: Prepar
 
             optimizer.step()
             net.apply_daleslaw()
-            # net.constrain_betas()
-            # net.constrain_betas()
 
             losses.append(loss_val.item())
             acc = task.measure_accuracy(mem_outs.detach(), targets)
             accs.append(acc)
 
-        acc_test, loss_test = test_net(net, testloader)
+        acc_test, loss_test = test_net(net, task)
         max_grad, avg_grad = get_gradients(net)
         mlflow.log_metrics(
             {"train_loss": loss_val.item(), "train_accuracy": acc, "test_loss": loss_test, "test_accuracy": acc_test, 
