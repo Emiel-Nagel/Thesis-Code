@@ -3,11 +3,9 @@ from tonic import DiskCachedDataset
 import tonic.transforms as transforms
 import torch
 from torch.utils.data import DataLoader, Dataset
-import shutil
 from pathlib import Path
-from dataclasses import dataclass
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 DATASETS_DIR = PROJECT_ROOT / "datasets"
 DATA_PATH = DATASETS_DIR / "data"
 CACHE_PATH = DATASETS_DIR / "cache"
@@ -73,37 +71,3 @@ def _build_raw_dataset(train: bool, n_timepoints: int) -> tonic.datasets.SHD:
             start_time=0,
         ),
     )
-
-def _SHD_cache_path(n_timepoints: int, train: bool) -> Path:
-    return CACHE_PATH / "SHD" / f"tw{n_timepoints}" / ("train" if train else "test")
-
-def download_SHD_dataset(n_timepoints: int = 200, re_download: bool = False):
-    if re_download:
-        shutil.rmtree(DATA_PATH / "SHD", ignore_errors=True)
-        shutil.rmtree(CACHE_PATH / "SHD", ignore_errors=True)
-
-    for train in (True, False):
-        dataset = _build_raw_dataset(train, n_timepoints)
-        cached = DiskCachedDataset(dataset, cache_path=str(_SHD_cache_path(n_timepoints, train)))
-        for i in range(len(cached)):    # forces every sample to be computed and written
-            cached[i]
-
-def get_SHD_dataset(batch_size: int, device: torch.device, n_timepoints: int = 200) -> tuple[PreparedLoader, PreparedLoader, int, list]:
-    sensor_size = tonic.datasets.SHD.sensor_size
-    train_dataset = _build_raw_dataset(train=True, n_timepoints=n_timepoints)
-    trainloader = _build_dataloader(train_dataset, _SHD_cache_path(n_timepoints, True))
-
-    test_dataset = _build_raw_dataset(train=False, n_timepoints=n_timepoints)
-    testloader = _build_dataloader(test_dataset, _SHD_cache_path(n_timepoints, False))
-
-    return (
-        PreparedLoader(trainloader, device, batch_size),
-        PreparedLoader(testloader, device, batch_size),
-        sensor_size[0],
-        train_dataset.classes,
-    )
-
-@dataclass
-class DatasetConfig:
-    re_download: bool
-    n_timepoints: int

@@ -2,7 +2,13 @@ import mlflow
 import torch
 from pathlib import Path
 
-from thesis_code import datasets, runs
+from thesis_code import SRNN, task_datasets, runs
+# from thesis_code.network_components.layers import OutputLayer, RecurrentLayerConfig, LAYER_CLASSES
+# from thesis_code.parameter_sampling import tau_to_beta, sample_values
+# from thesis_code.neuron_emulation.neurons import sample_ee_pv_som_neurons, save_neurons
+# from thesis_code.neuron_emulation.decays import get_membrane_decays_ee_pv_som
+# from thesis_code.neuron_emulation.connectivity import build_recurrent_and_pruned_matrices, save_matrices, sample_exc_inh_recurrent_matrices, create_forward_matrix_output
+
 from thesis_code.build_net import build_srnns
 from thesis_code.recording import Recorder
 from thesis_code.training import Regularizer, train_net

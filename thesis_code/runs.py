@@ -1,5 +1,5 @@
 import torch
-import subprocess, shutil, datetime, tomllib, os, base64, requests
+import subprocess, shutil, datetime, os, base64, requests
 from pathlib import Path
 from collections.abc import Iterator
 import logging
@@ -8,7 +8,7 @@ import argparse
 from typing import Any
 
 from .srnn import SRNN
-from .configs import Config
+from .tasks import Task
 
 REPO = "Emiel-Nagel/Thesis-Code"
 CODE_DIR = Path(__file__).resolve().parent.parent
@@ -27,8 +27,24 @@ def get_git_commit() -> str:
         capture_output=True, text=True, check=True, cwd=CODE_DIR,
     ).stdout.strip()
 
-def load_config(config_path: Path) -> Config:
-    spec = importlib.util.spec_from_file_location(config_path.stem, config_path)
+# def load_config(config_path: Path) -> Config:
+#     spec = importlib.util.spec_from_file_location(config_path.stem, config_path)
+#     mod = importlib.util.module_from_spec(spec)
+#     spec.loader.exec_module(mod)
+#     if not hasattr(mod, "cfg"):
+#         raise AttributeError(f"{config_path} does not define a module-level `cfg`")
+#     return mod.cfg
+
+def load_task(file: Path) -> Task:
+    spec = importlib.util.spec_from_file_location(file.stem, file)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    if not hasattr(mod, "task"):
+        raise AttributeError(f"{file} does not define a module-level `task`")
+    return mod.task
+
+def get_run_name(file: Path) -> str:
+    spec = importlib.util.spec_from_file_location(file.stem, file)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     if not hasattr(mod, "cfg"):

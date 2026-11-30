@@ -1,7 +1,5 @@
 import torch
 import torch.nn as nn
-from torch.utils.data import DataLoader
-import torch.nn.functional as F
 
 import mlflow
 import numpy as np
@@ -13,6 +11,8 @@ from dataclasses import dataclass, field
 
 from .srnn import SRNN
 from .recording import Recorder
+from .run_logging import Logger
+from .tasks import Task
 from .datasets import DatasetConfig, PreparedLoader
 
 def get_timestamp() -> int:
@@ -85,21 +85,21 @@ class Regularizer(nn.Module):
             loss_regs.append((g_lower + g_upper).mean(dim=0))      # output shape should be scalar ()
         return torch.stack(loss_regs).sum()
 
-def test_net(net: SRNN, testloader: DataLoader, max_iters: int = None) -> tuple[float, float]:
+def test_net(net: SRNN, task: Task, max_iters: int = None) -> tuple[float, float]:
     with torch.no_grad():
         acc = 0
         loss = 0
         net.eval()
 
-        for i, (data, targets) in enumerate(testloader):
+        for i, (data, targets) in enumerate(task.testloader):
             net.reset()
             _, mem_rec, _, _ = net(data)
-            acc += measure_accuracy(mem_rec, targets)
-            loss += compute_loss(mem_rec, targets)
+            acc += task.measure_accuracy(mem_rec, targets)
+            loss += task.compute_loss(mem_rec, targets)
             if max_iters is not None and i == max_iters:
                 break
 
-    return acc / len(testloader), loss / len(testloader)
+    return acc / len(task.testloader), loss / len(task.testloader)
 
 def train_net(net: SRNN, seed_id: str, device: torch.device, trainloader: PreparedLoader, testloader: PreparedLoader, lr: float = 1e-3, n_epochs: int = 1, 
         separate_timesteps: bool = False, regularizer: Regularizer = None, recorder: Recorder = None,
@@ -118,7 +118,7 @@ def train_net(net: SRNN, seed_id: str, device: torch.device, trainloader: Prepar
             forward_fn = net.forward_sequence if not separate_timesteps else net
             spk_outs, mem_outs, hidden_spks, hidden_mems = forward_fn(data)
 
-            loss_val = compute_loss(mem_outs, targets)
+            loss_val = task.compute_loss(mem_outs, targets)
             
             if regularizer is not None:
                 loss_val = loss_val +  regularizer(hidden_spks)
@@ -132,9 +132,10 @@ def train_net(net: SRNN, seed_id: str, device: torch.device, trainloader: Prepar
             optimizer.step()
             net.apply_daleslaw()
             # net.constrain_betas()
+            # net.constrain_betas()
 
             losses.append(loss_val.item())
-            acc = measure_accuracy(mem_outs.detach(), targets)
+            acc = task.measure_accuracy(mem_outs.detach(), targets)
             accs.append(acc)
 
         acc_test, loss_test = test_net(net, testloader)
@@ -160,23 +161,3 @@ def train_net(net: SRNN, seed_id: str, device: torch.device, trainloader: Prepar
             )
 
     return net, optimizer, recorder
-
-@dataclass
-class RegularizationConfig:
-    apply: bool
-    lam_lower: float
-    v_lower: float
-    lam_uppers: list[float]
-    v_uppers: list[float]
-    L: int
-
-@dataclass
-class TrainingConfig:
-    dt: float
-    batch_size: int
-    max_iters: int
-    n_epochs: int
-    lr: float
-    separate_timesteps: bool
-    regularization: RegularizationConfig = field(default_factory=RegularizationConfig)
-    dataset: DatasetConfig = field(default_factory=DatasetConfig)
