@@ -1,0 +1,7 @@
+Analyses worth doing, in rough order of effort
+
+Hopf analysis. Sweep the PV-SOM-E coupling strength and find where oscillations appear. Check that the oscillation width and power scale as expected near the bifurcation.
+Low-dimensional reduction. Fit a Stuart-Landau or amplitude-phase model to the collective activity.
+Post-stimulus state. Find which variable (phase, amplitude, or both) at stimulus offset predicts the class, and how long it persists.
+Probability currents and irreversibility. Estimate the current in the reduced space, and perhaps the entropy production.
+Noise dependence. Show how information and oscillation quality vary with noise level, since noise is part of the mechanism rather than a nuisance.

@@ -76,7 +76,7 @@ regularizer = Regularizer(
 )
 
 params = {
-    "epochs": 5,
+    "epochs": 2,
     "learning_rate": 1e-3,
     "batch_size": 128,
     "optimizer": "ADAM",
@@ -86,7 +86,7 @@ params = {
 
 # process = psutil.Process(os.getpid())
 
-run_name = "Run 12"
+run_name = "Run 123"
 params["run_name"] = run_name
 with mlflow.start_run(run_name=run_name) as run:
     mlflow.log_params(params, run_id=run.info.run_id)
