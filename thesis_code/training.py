@@ -104,6 +104,9 @@ def train_net(net: SRNN, task: Task, seed_id: str, device: torch.device, lr: flo
     ) -> tuple[SRNN, torch.optim.Optimizer, Recorder]:
     optimizer = torch.optim.Adam(net.parameters(), lr=lr)
 
+    forward_fn = net.forward_sequence if not separate_timesteps else net
+    forward_fn = torch.compile(forward_fn, disable=device.type == "cpu")  # torch.compile is not supported on CPU
+
     for epoch in range(n_epochs):
         net.train()
 
@@ -113,7 +116,6 @@ def train_net(net: SRNN, task: Task, seed_id: str, device: torch.device, lr: flo
             mlflow.log_metric("it/s", tracker.update(iteration), step=iteration, run_id=seed_id)
 
             net.reset()
-            forward_fn = net.forward_sequence if not separate_timesteps else net
             spk_outs, mem_outs, hidden_spks, hidden_mems = forward_fn(data)
 
             loss_val = task.compute_loss(mem_outs, targets)
