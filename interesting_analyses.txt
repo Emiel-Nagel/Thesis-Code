@@ -5,3 +5,8 @@ Low-dimensional reduction. Fit a Stuart-Landau or amplitude-phase model to the c
 Post-stimulus state. Find which variable (phase, amplitude, or both) at stimulus offset predicts the class, and how long it persists.
 Probability currents and irreversibility. Estimate the current in the reduced space, and perhaps the entropy production.
 Noise dependence. Show how information and oscillation quality vary with noise level, since noise is part of the mechanism rather than a nuisance.
+
+
+
+Coherence through Communication, then Communication through Coherence!!!!
+Test again with both excitatory and inhibitory output connections.
