@@ -42,7 +42,6 @@ class SRNN(nn.Module):
 
         return torch.stack(spk_outs, dim=0), torch.stack(mem_outs, dim=0), [torch.stack(spks_h, dim=0) for spks_h in hidden_spks], [torch.stack(mem_h, dim=0) for mem_h in hidden_mems]
 
-    # @torch.compile
     def forward_sequence(self, data: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, list[torch.Tensor]]:        
         hidden_spks = []
         hidden_mems = []
@@ -64,3 +63,13 @@ class SRNN(nn.Module):
     def constrain_betas(self) -> None:
         for layer in self.rec_layers:
             layer.clamp_beta()
+
+    def get_gradients(self) -> tuple[float, float]:
+        grads = [p.grad for p in self.parameters() if p.grad is not None]
+        if grads:
+            n = sum(g.numel() for g in grads)
+            max_grad = torch.stack(torch._foreach_norm(grads, float("inf"))).max()
+            avg_grad = torch.stack(torch._foreach_norm(grads, 1)).sum() / n
+        else:
+            max_grad = avg_grad = torch.zeros(())
+        return max_grad.item(), avg_grad.item()

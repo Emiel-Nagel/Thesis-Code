@@ -1,10 +1,15 @@
 import torch
 from functools import partial
 
+from hydra_zen import builds
+from omegaconf import II
+
 from ..loss_functions import CrossEntropy
 from ..task_datasets import SHD, SHD_Summed
 
 from .core import Task
+
+from ...hydra_utils import config_store
 
 class ClassifySHD(Task):
     def __init__(self, batch_size: int, n_timepoints: int, device: torch.device) -> None:
@@ -41,3 +46,9 @@ class ClassifySummedSHD(Task):
             compute_loss=CrossEntropy.compute_loss_multi_target,
             measure_accuracy=CrossEntropy.measure_accuracy_multi_target,
         )
+
+common = dict(populate_full_signature=True, zen_exclude=["device"])
+config_store.store(group="task", name="shd", 
+                   node=builds(ClassifySHD, batch_size=II("batch_size"), n_timepoints=II("n_timepoints"), **common))
+config_store.store(group="task", name="shd_summed", 
+                   node=builds(ClassifySummedSHD, batch_size=II("batch_size"), n_timepoints=II("n_timepoints"), **common))

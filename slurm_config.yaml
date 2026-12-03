@@ -1,0 +1,13 @@
+# @package hydra.launcher
+defaults:
+  - submitit_slurm
+
+partition: neurophys,battaglialab,neuroinf
+exclude: cn40
+gres: gpu:1
+cpus_per_task: 4
+mem_per_cpu: 6000
+timeout_min: 360
+array_parallelism: 2
+setup:
+  - export MKL_THREADING_LAYER=GNU
