@@ -7,13 +7,14 @@ from ..tasks import Task
 
 from .tracking import RateTracker, Metrics, log_metrics
 from .test import test_net
-
-
+from .recording import Recorder
+from .regularizer import Regularizer
 
 def train_net(net: SRNN, task: Task, run_id: str, device: torch.device, lr: float = 1e-3, n_epochs: int = 1, 
-        separate_timesteps: bool = False, regularizer: Regularizer = None, recorder: Recorder = None,
+        separate_timesteps: bool = False, regularizer: Regularizer = None,
     ) -> tuple[SRNN, torch.optim.Optimizer, Recorder]:
     optimizer = torch.optim.Adam(net.parameters(), lr=lr)
+    recorder = Recorder()
 
     forward_fn = net.forward_sequence if not separate_timesteps else net
     forward_fn = torch.compile(forward_fn, disable=device.type == "cpu")  # torch.compile is not supported on CPU
@@ -36,6 +37,9 @@ def train_net(net: SRNN, task: Task, run_id: str, device: torch.device, lr: floa
             optimizer.zero_grad()
             loss_val.backward()
 
+            max_grad, avg_grad = net.get_gradients()
+            recorder.record(max_grad=max_grad, avg_grad=avg_grad)
+
             if recorder is not None:
                 recorder.record_iteration(net=net)
 
@@ -47,7 +51,6 @@ def train_net(net: SRNN, task: Task, run_id: str, device: torch.device, lr: floa
             accs.append(acc)
 
         acc_test, loss_test = test_net(net, task)
-        max_grad, avg_grad = net.get_gradients()
         log_metrics(
             Metrics(
                 train_loss=loss_val.item(),
@@ -60,17 +63,16 @@ def train_net(net: SRNN, task: Task, run_id: str, device: torch.device, lr: floa
             epoch, run_id, device
         )
 
-        if recorder is not None:
-            recorder.record_epoch(
-                loss_train=float(np.mean(losses)),
-                acc_train=float(np.mean(accs)),
-                loss_test=loss_test,
-                acc_test=acc_test,
-                weights=net.get_weights(),
-                spk_ins=data,
-                hidden_spks=hidden_spks,
-                mem_outs=mem_outs,
-                targets=targets,
-            )
+        recorder.record(
+            loss_train=float(np.mean(losses)),
+            acc_train=float(np.mean(accs)),
+            loss_test=loss_test,
+            acc_test=acc_test,
+            weights=net.get_weights(),
+            spk_ins=data,
+            hidden_spks=hidden_spks,
+            mem_outs=mem_outs,
+            targets=targets
+        )
 
     return net, optimizer, recorder
