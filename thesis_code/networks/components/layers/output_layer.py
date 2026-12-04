@@ -2,12 +2,9 @@ import torch
 import torch.nn as nn
 import snntorch as snn
 
-from ..linears import DaleslawLinear
-
-class OutputLayer(nn.Module):
-    def __init__(self, forward_matrix: torch.Tensor, beta: float) -> None:
+class Output(nn.Module):
+    def __init__(self, beta: float) -> None:
         super().__init__()
-        self.weights = DaleslawLinear(forward_matrix)
         self.neurons = snn.Leaky(beta=beta, init_hidden=False, reset_mechanism='none')
         self.mem = self.neurons.init_leaky()
 

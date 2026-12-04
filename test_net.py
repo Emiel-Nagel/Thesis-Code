@@ -4,7 +4,7 @@ from tqdm.auto import tqdm
 import psutil, os
 
 from thesis_code import SRNN
-from thesis_code.network_components.layers import ALIFRecurrentLayer, OutputLayer
+from thesis_code.networks.components.layers import ALIFRecurrentLayer, OutputLayer
 from thesis_code.parameter_sampling import tau_to_beta, sample_heterogeneous_normal
 from thesis_code.neuron_emulation.neurons import get_neuron_ranges, sample_ee_pv_som_neurons
 from thesis_code.neuron_emulation.connectivity import build_recurrent_and_pruned_matrices, create_forward_matrix_output

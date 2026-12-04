@@ -4,7 +4,7 @@ from snntorch.surrogate import fast_sigmoid
 from typing import Literal, Any
 from hydra_zen import builds, instantiate, MISSING
 
-from ...hydra_utils import config_store
+from ....hydra_utils import config_store
 
 from .linears import DaleslawLinear, MaskedKaimingLinear
 from .alif_implementation import ALIFRLeaky
@@ -36,6 +36,10 @@ class MaskedRecurrentMixin:
     def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         self._state = super().forward(x, *self._state)
         return self._state[0], self._state[-1]  # state has shape (spk, **extra_hidden, mem)
+
+    def apply_daleslaw(self) -> None:
+        if callable(getattr(self.recurrent, "apply_daleslaw", None)):
+            self.recurrent.apply_daleslaw()
 
 common = dict(
     populate_full_signature=True,
