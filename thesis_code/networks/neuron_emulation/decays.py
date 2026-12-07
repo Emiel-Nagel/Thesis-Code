@@ -2,7 +2,7 @@ import torch
 import torch.nn as nn
 from scipy import stats
 
-from ..parameter_sampling import tau_to_beta, sample_heterogeneous_uniform
+from ...parameter_sampling import tau_to_beta, sample_heterogeneous_uniform
 
 from .neurons import Neuron
 

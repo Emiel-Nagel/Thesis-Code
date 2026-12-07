@@ -6,10 +6,10 @@ from typing import Union, Literal, Optional
 from dataclasses import dataclass, field
 
 from . import SRNN
-from .networks.components.layers import StandardRecurrentLayer, SynapticRecurrentLayer, ALIFRecurrentLayer, OutputLayer, LAYER_CLASSES
-from .neuron_emulation.neurons import Neuron, sample_exc_pv_som_neurons, sample_exc_inh_neurons, sample_exc_neurons, save_neurons
-from .neuron_emulation.connectivity import build_recurrent_and_pruned_matrices, create_forward_matrix_output, save_matrices
-from .neuron_emulation.decays import get_membrane_decays_ee_pv_som
+from .networks.components._layers import StandardRecurrentLayer, SynapticRecurrentLayer, ALIFRecurrentLayer, OutputLayer, LAYER_CLASSES
+from .networks.neuron_emulation.neurons import Neuron, sample_exc_pv_som_neurons, sample_exc_inh_neurons, sample_exc_neurons, save_neurons
+from .networks.neuron_emulation.connectivity import build_recurrent_and_pruned_matrices, create_forward_matrix_output, save_matrices
+from .networks.neuron_emulation.decays import get_membrane_decays_ee_pv_som
 from .parameter_sampling import tau_to_beta, sample_values, SamplingConfig
 
 Layer = Union[StandardRecurrentLayer, SynapticRecurrentLayer, ALIFRecurrentLayer]

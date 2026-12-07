@@ -3,8 +3,10 @@ import snntorch as snn
 from snntorch.surrogate import fast_sigmoid
 from typing import Literal, Any
 from hydra_zen import builds, instantiate, MISSING
+from dataclasses import dataclass
+from functools import partial
 
-from ....hydra_utils import config_store
+from ....hydra_utils import config_store, register_config
 
 from .linears import DaleslawLinear, MaskedKaimingLinear
 from .alif_implementation import ALIFRLeaky
@@ -41,13 +43,18 @@ class MaskedRecurrentMixin:
         if callable(getattr(self.recurrent, "apply_daleslaw", None)):
             self.recurrent.apply_daleslaw()
 
-common = dict(
-    populate_full_signature=True,
-    zen_partial=True,
-    zen_exclude=["beta", "rec_matrix"],
-    spike_grad=builds(fast_sigmoid, slope=25),      # becomes {_target_: snntorch.surrogate.fast_sigmoid, slope: 25}
-)
+@dataclass
+class NeuronConfig:
+    use_daleslaw: bool = True
+    threshold: float = 1.0
+    learn_beta: bool = True
+    learn_threshold: bool = False
+    learn_recurrent: bool = True
+    reset_mechanism: str = "zero"
 
+create_neuron_config = partial(register_config, "neuron", exclude=["beta", "rec_matrix"], bases=(NeuronConfig,), spike_grad=builds(fast_sigmoid, slope=25))
+
+@create_neuron_config("rleaky")
 class MaskedRLeaky(MaskedRecurrentMixin, snn.RLeaky):
     def __init__(
         self,
@@ -75,9 +82,8 @@ class MaskedRLeaky(MaskedRecurrentMixin, snn.RLeaky):
                 init_hidden=False,
                 linear_features=rec_matrix.shape[0],
             )
-RLeakyConfig = builds(MaskedRLeaky, **common)
-config_store.store(group="neuron", name="rleaky", node=RLeakyConfig)
 
+@create_neuron_config("rsynaptic")
 class MaskedRSynaptic(MaskedRecurrentMixin, snn.RSynaptic):
     def __init__(
         self,
@@ -107,9 +113,8 @@ class MaskedRSynaptic(MaskedRecurrentMixin, snn.RSynaptic):
                 init_hidden=False,
                 linear_features=rec_matrix.shape[0],
             )
-RSynapticConfig = builds(MaskedRSynaptic, alpha=MISSING, **common)
-config_store.store(group="neuron", name="rsynaptic", node=RSynapticConfig)
 
+@create_neuron_config("alifrleaky")
 class MaskedALIFRLeaky(MaskedRecurrentMixin, ALIFRLeaky):
     def __init__(
         self,
@@ -149,8 +154,8 @@ class MaskedALIFRLeaky(MaskedRecurrentMixin, ALIFRLeaky):
                 init_hidden=False,
                 linear_features=rec_matrix.shape[0],
             )
-ALIFRLeakyConfig = builds(MaskedALIFRLeaky, beta_w=MISSING, a=MISSING, b=MISSING, **common)
-config_store.store(group="neuron", name="alifrleaky", node=ALIFRLeakyConfig)
 
-def make_neuron(neuron_config: Any, beta: float | torch.Tensor, rec_matrix: torch.Tensor) -> MaskedRLeaky | MaskedRSynaptic | MaskedALIFRLeaky:
+NeuronType = MaskedRLeaky | MaskedRSynaptic | MaskedALIFRLeaky
+
+def instantiate_neurons(neuron_config: Any, beta: float | torch.Tensor, rec_matrix: torch.Tensor) -> NeuronType:
     return instantiate(neuron_config)(beta=beta, rec_matrix=rec_matrix)

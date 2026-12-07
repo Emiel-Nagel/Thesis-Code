@@ -4,7 +4,7 @@ from typing import Any, Optional, Literal
 from dataclasses import dataclass, field, asdict
 
 from ....parameter_sampling import SamplingConfig
-from ....neuron_emulation.decays import FloatingBeta
+from ...neuron_emulation.decays import FloatingBeta
 from ..neurons import MaskedRLeaky, MaskedRSynaptic
 from ..alif_implementation import MaskedALIFRLeaky
 from ..linears import DaleslawLinear, MaskedKaimingLinear

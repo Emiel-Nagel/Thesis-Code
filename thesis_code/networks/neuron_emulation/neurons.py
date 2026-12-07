@@ -2,8 +2,9 @@ import numpy as np
 from pathlib import Path
 from typing import Literal
 import json
-
 from enum import Enum
+
+from ....hydra_utils import register_config
 
 class Neuron(Enum):
     EXCITATORY = 1
@@ -11,6 +12,7 @@ class Neuron(Enum):
     SOM = 3
     INHIBITORY = 4
 
+@register_config("sampler", "exc_pv_som", exclude=["n_neurons"])
 def sample_exc_pv_som_neurons(n_neurons: int, p_pv: float, p_som: float) -> list[Neuron]:
     n_pv = round(p_pv * n_neurons)
     n_som = round(p_som * n_neurons)
@@ -18,12 +20,14 @@ def sample_exc_pv_som_neurons(n_neurons: int, p_pv: float, p_som: float) -> list
     assert n_exc > 0, f"p_pv + p_som = {p_pv + p_som}, which is >= 1.0, so there would be no excitatory neurons left"
     return [Neuron.EXCITATORY]*n_exc + [Neuron.PV]*n_pv + [Neuron.SOM]*n_som
 
+@register_config("sampler", "exc_inh", exclude=["n_neurons"])
 def sample_exc_inh_neurons(n_neurons: int, p_inh: float) -> list[Neuron]:
     n_inh = round(p_inh * n_neurons)
     n_exc = n_neurons - n_inh
     assert n_exc > 0, f"p_inh = {p_inh}, which is >= 1.0, so there would be no excitatory neurons left"
     return [Neuron.EXCITATORY]*n_exc + [Neuron.INHIBITORY]*n_inh
 
+@register_config("sampler", "exc", exclude=["n_neurons"])
 def sample_exc_neurons(n_neurons: int) -> list[Neuron]:
     return [Neuron.EXCITATORY]*n_neurons
 

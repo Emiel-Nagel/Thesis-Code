@@ -2,11 +2,13 @@ from mlflow.tracking import MlflowClient
 
 from dataclasses import dataclass, field
 from typing import Any, Callable
+import inspect
 
 from hydra.core.hydra_config import HydraConfig
 from hydra.core.config_store import ConfigStore
 from hydra.experimental.callback import Callback
 from hydra_plugins.hydra_submitit_launcher.config import SlurmQueueConf
+from hydra_zen import builds
 
 from omegaconf import II, OmegaConf, MISSING
 from pathlib import Path
@@ -20,7 +22,7 @@ config_store = ConfigStore.instance()
 def out_dir() -> Path:
     return Path(HydraConfig.get().runtime.output_dir)
 
-def comp_param(fn: Callable, params: list[str], name=None) -> Any:
+def compute_parameter(fn: Callable, params: list[str], name=None) -> Any:
     name = name or f"{fn.__module__}.{fn.__qualname__}".replace(".", "_")
     OmegaConf.register_new_resolver(name, fn, replace=True)
     args = ",".join(f"${{{p}}}" for p in params)
@@ -91,3 +93,21 @@ def flatten_config(d: dict, prefix: str = "", sep: str = ".") -> dict:
         else:
             out[key] = v
     return out
+
+_VAR = (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD)
+
+def make_config(target, *, exclude=(), partial=True, bases=(), **fixed):
+    exclude = tuple(exclude)
+    required = {p: MISSING for p, v in inspect.signature(target).parameters.items()
+                if v.default is inspect.Parameter.empty and v.kind not in _VAR
+                and p not in exclude and p not in fixed}
+    return builds(target, populate_full_signature=True, zen_partial=partial,
+                  zen_exclude=list(exclude), builds_bases=bases, **required, **fixed)
+
+def register_config(group, name=None, **kwargs):
+    def deco(target):
+        node = make_config(target, **kwargs)
+        config_store.store(group=group, name=name or target.__name__, node=node)
+        target.__hydra_config__ = node
+        return target
+    return deco

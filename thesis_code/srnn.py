@@ -2,7 +2,7 @@ import torch
 import torch.nn as nn
 
 from .networks.components.linears import DaleslawLinear
-from .networks.components.layers import OutputLayer, StandardRecurrentLayer, SynapticRecurrentLayer
+from .networks.components._layers import OutputLayer, StandardRecurrentLayer, SynapticRecurrentLayer
 
 class SRNN(nn.Module):
     def __init__(self,

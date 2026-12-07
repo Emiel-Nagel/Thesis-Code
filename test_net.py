@@ -4,11 +4,11 @@ from tqdm.auto import tqdm
 import psutil, os
 
 from thesis_code import SRNN
-from thesis_code.networks.components.layers import ALIFRecurrentLayer, OutputLayer
+from thesis_code.networks.components._layers import ALIFRecurrentLayer, OutputLayer
 from thesis_code.parameter_sampling import tau_to_beta, sample_heterogeneous_normal
-from thesis_code.neuron_emulation.neurons import get_neuron_ranges, sample_ee_pv_som_neurons
-from thesis_code.neuron_emulation.connectivity import build_recurrent_and_pruned_matrices, create_forward_matrix_output
-from thesis_code.neuron_emulation.decays import get_membrane_decays_ee_pv_som
+from thesis_code.networks.neuron_emulation.neurons import get_neuron_ranges, sample_ee_pv_som_neurons
+from thesis_code.networks.neuron_emulation.connectivity import build_recurrent_and_pruned_matrices, create_forward_matrix_output
+from thesis_code.networks.neuron_emulation.decays import get_membrane_decays_ee_pv_som
 from thesis_code.training import Regularizer
 from thesis_code.loss_functions.cross_entropy import compute_loss, measure_accuracy
 from thesis_code.plotting import plot_decays

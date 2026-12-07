@@ -7,7 +7,7 @@ from typing import get_type_hints
 from dacite import Config as DaciteConfig, from_dict
 
 from .parameter_sampling import SamplingConfig
-from .networks.components.layers import StandardRecurrentLayer, SynapticRecurrentLayer, ALIFRecurrentLayer
+from .networks.components._layers import StandardRecurrentLayer, SynapticRecurrentLayer, ALIFRecurrentLayer
 from .build_net import RecurrentLayerConfig, SRNNConfig
 from .recording import RecordingConfig
 
