@@ -1,12 +1,12 @@
 import torch
 import snntorch as snn
 from snntorch.surrogate import fast_sigmoid
-from typing import Literal, Any
-from hydra_zen import builds, instantiate, MISSING
+from typing import Literal, Protocol
+from hydra_zen import builds
 from dataclasses import dataclass
 from functools import partial
 
-from ....hydra_utils import config_store, register_config
+from ....config_registry import register_config, link
 
 from .linears import DaleslawLinear, MaskedKaimingLinear
 from .alif_implementation import ALIFRLeaky
@@ -44,7 +44,7 @@ class MaskedRecurrentMixin:
             self.recurrent.apply_daleslaw()
 
 @dataclass
-class NeuronConfig:
+class NeuronModelConfigBase:
     use_daleslaw: bool = True
     threshold: float = 1.0
     learn_beta: bool = True
@@ -52,9 +52,9 @@ class NeuronConfig:
     learn_recurrent: bool = True
     reset_mechanism: str = "zero"
 
-create_neuron_config = partial(register_config, "neuron", exclude=["beta", "rec_matrix"], bases=(NeuronConfig,), spike_grad=builds(fast_sigmoid, slope=25))
+register_neuron_config = partial(register_config, "neuron_models", partial=True, exclude=["beta", "rec_matrix"], bases=(NeuronModelConfigBase,), spike_grad=builds(fast_sigmoid, slope=25))
 
-@create_neuron_config("rleaky")
+@register_neuron_config("rleaky")
 class MaskedRLeaky(MaskedRecurrentMixin, snn.RLeaky):
     def __init__(
         self,
@@ -83,7 +83,7 @@ class MaskedRLeaky(MaskedRecurrentMixin, snn.RLeaky):
                 linear_features=rec_matrix.shape[0],
             )
 
-@create_neuron_config("rsynaptic")
+@register_neuron_config("rsynaptic")
 class MaskedRSynaptic(MaskedRecurrentMixin, snn.RSynaptic):
     def __init__(
         self,
@@ -114,7 +114,7 @@ class MaskedRSynaptic(MaskedRecurrentMixin, snn.RSynaptic):
                 linear_features=rec_matrix.shape[0],
             )
 
-@create_neuron_config("alifrleaky")
+@register_neuron_config("alifrleaky")
 class MaskedALIFRLeaky(MaskedRecurrentMixin, ALIFRLeaky):
     def __init__(
         self,
@@ -155,7 +155,15 @@ class MaskedALIFRLeaky(MaskedRecurrentMixin, ALIFRLeaky):
                 linear_features=rec_matrix.shape[0],
             )
 
-NeuronType = MaskedRLeaky | MaskedRSynaptic | MaskedALIFRLeaky
+NeuronModelType = MaskedRLeaky | MaskedRSynaptic | MaskedALIFRLeaky
 
-def instantiate_neurons(neuron_config: Any, beta: float | torch.Tensor, rec_matrix: torch.Tensor) -> NeuronType:
-    return instantiate(neuron_config)(beta=beta, rec_matrix=rec_matrix)
+@link("neuron_models", default="rleaky")
+class NeuronModelFactory(Protocol):     # use this type when a function needs a neuron model when building the net
+    """A neuron class with its config values already bound. Only the runtime data is still missing (beta, rec_matrix)."""
+    def __call__(self, *, beta: float | torch.Tensor, rec_matrix: torch.Tensor) -> NeuronModelType: ...
+
+# Link, not a new type: 
+# It tells the config registry that this parameter is filled by a variant from
+# the "neuron_models" config group (rleaky, rsynaptic, ...). It is a factory, not a NeuronModelType, because
+# `beta` and `rec_matrix` depend on the sampled neurons, so they only exist at runtime.
+# The registry binds the YAML values (threshold, alpha, ...) and the caller supplies those two.

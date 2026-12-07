@@ -1,11 +1,12 @@
 import torch
 import torch.nn as nn
+from typing import Annotated, Callable
 
-from ....hydra_utils import register_config
+from ....config_registry import register_config, Group
 
 from .linears import MaskedKaimingLinear, DaleslawLinear
 
-@register_config("connection", "standard", exclude=["forward_matrix"])
+@register_config("connections", "standard", exclude=["forward_matrix"])
 class Connection(nn.Module):
     def __init__(self, forward_matrix: torch.Tensor, use_daleslaw: bool = True) -> None:
         super().__init__()
@@ -16,4 +17,6 @@ class Connection(nn.Module):
 
     def apply_daleslaw(self) -> None:
         if callable(getattr(self.weights, "apply_daleslaw", None)):
-            self.weights.apply_daleslaw
+            self.weights.apply_daleslaw()
+
+ConnectionFactory = Annotated[Callable[..., Connection], Group("connections")]

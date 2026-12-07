@@ -2,9 +2,7 @@ import torch
 import torch.nn as nn
 import snntorch as snn
 
-from dataclasses import dataclass
-
-class Output(nn.Module):
+class OutputLayer(nn.Module):
     def __init__(self, beta: float) -> None:
         super().__init__()
         self.neurons = snn.Leaky(beta=beta, init_hidden=False, reset_mechanism='none')

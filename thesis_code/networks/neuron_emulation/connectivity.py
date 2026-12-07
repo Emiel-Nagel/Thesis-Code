@@ -37,10 +37,13 @@ type_matrix = torch.tensor(
     dtype=torch.int8,
 )
 
+def remove_self_connections(rec_matrix: torch.Tensor) -> torch.Tensor:
+    return rec_matrix.fill_diagonal_(0.0)
+
 def build_recurrent_matrix(neurons: list[Neuron]) -> torch.Tensor:
-    # layer = sort_neuron_layer(layer)
     type_idx = torch.tensor([type_order.index(n) for n in neurons], dtype=torch.long)
-    return type_matrix[type_idx][:, type_idx]
+    rec_matrix = type_matrix[type_idx][:, type_idx]
+    return remove_self_connections(rec_matrix)
 
 def prune_recurrent_matrix(rec_matrix: torch.Tensor) -> torch.Tensor:
     """
@@ -53,37 +56,39 @@ def prune_recurrent_matrix(rec_matrix: torch.Tensor) -> torch.Tensor:
     pruned_matrix[mask] = vals[perm]
     return pruned_matrix
 
-def build_pruned_matrix(rec_matrix: torch.Tensor) -> torch.Tensor:
-    """
-    Constructs a new pruned matrix where all connections are scrambled.
-    """
-    n_neurons = rec_matrix.numel()
-    n_zero = int((rec_matrix == 0).sum())
-    n_inh = int((rec_matrix == -1).sum())
+def build_forward_matrix(neurons_pre: list[Neuron], neurons_post: list[Neuron]) -> torch.Tensor:
+    type_idx_pre = torch.tensor([type_order.index(n) for n in neurons_pre], dtype=torch.long)
+    type_idx_post = torch.tensor([type_order.index(n) for n in neurons_post], dtype=torch.long)
+    return type_matrix[type_idx_pre][:, type_idx_post]
 
-    perm = torch.randperm(n_neurons)
-    pruned_matrix = torch.ones(n_neurons, dtype=rec_matrix.dtype)
+# def build_pruned_matrix(rec_matrix: torch.Tensor) -> torch.Tensor:
+#     """
+#     Constructs a new pruned matrix where all connections are scrambled.
+#     """
+#     n_neurons = rec_matrix.numel()
+#     n_zero = int((rec_matrix == 0).sum())
+#     n_inh = int((rec_matrix == -1).sum())
 
-    pruned_matrix[perm[:n_zero]] = 0
-    pruned_matrix[perm[n_zero:n_zero + n_inh]] = -1
+#     perm = torch.randperm(n_neurons)
+#     pruned_matrix = torch.ones(n_neurons, dtype=rec_matrix.dtype)
 
-    return pruned_matrix.view_as(rec_matrix)
+#     pruned_matrix[perm[:n_zero]] = 0
+#     pruned_matrix[perm[n_zero:n_zero + n_inh]] = -1
 
-def remove_self_connections(rec_matrix: torch.Tensor) -> torch.Tensor:
-    return rec_matrix.fill_diagonal_(0.0)
+#     return pruned_matrix.view_as(rec_matrix)
 
-def build_recurrent_and_pruned_matrices(neurons: list[Neuron]) -> tuple[torch.Tensor, torch.Tensor]:
-    rec_matrix = build_recurrent_matrix(neurons)
-    pruned_matrix = prune_recurrent_matrix(rec_matrix)
+# def build_recurrent_and_pruned_matrices(neurons: list[Neuron]) -> tuple[torch.Tensor, torch.Tensor]:
+#     rec_matrix = build_recurrent_matrix(neurons)
+#     pruned_matrix = prune_recurrent_matrix(rec_matrix)
 
-    print(f"shapes are equal = {rec_matrix.shape == pruned_matrix.shape}")
-    print(f"number of connections = {np.prod(rec_matrix.shape)} and {np.prod(pruned_matrix.shape)}")
-    print(f"number of alive connections = {rec_matrix.count_nonzero()} and {pruned_matrix.count_nonzero()}")
+#     print(f"shapes are equal = {rec_matrix.shape == pruned_matrix.shape}")
+#     print(f"number of connections = {np.prod(rec_matrix.shape)} and {np.prod(pruned_matrix.shape)}")
+#     print(f"number of alive connections = {rec_matrix.count_nonzero()} and {pruned_matrix.count_nonzero()}")
 
-    for v in (-1, 0, 1):
-        assert (rec_matrix == v).sum() == (pruned_matrix == v).sum(), f"mismatch for value {v}"
+#     for v in (-1, 0, 1):
+#         assert (rec_matrix == v).sum() == (pruned_matrix == v).sum(), f"mismatch for value {v}"
         
-    return rec_matrix, pruned_matrix
+#     return rec_matrix, pruned_matrix
 
 def _filename(is_control: bool) -> str:
     return "control_net_weight_masks.npz" if is_control else "net_weights_masks.npz"
@@ -105,9 +110,11 @@ def sample_exc_inh_recurrent_matrices(n_neurons: int, p_inh: float) -> torch.Ten
     one_dim_tensor = torch.cat([torch.ones(n_exc), -torch.ones(n_inh)])
     return one_dim_tensor.unsqueeze(1).expand(-1, n_neurons).clone()
 
-def create_forward_matrix_output(neurons: list[Neuron], output_dim: int, device: torch.device) -> torch.Tensor:
+def create_forward_matrix_output(seed: int, neurons: list[Neuron], output_dim: int, device: torch.device) -> torch.Tensor:
     """
     Ensures only excitatory neurons in the hidden layer connect to the output layer.
+    Weights are a balance of positive and negative.
     """
     forward_output_mask = torch.tensor([n.value for n in neurons], device=device) == Neuron.EXCITATORY.value
+    # TODO: finish this!
     return torch.ones(len(neurons), output_dim, device=device) * forward_output_mask[:, None]

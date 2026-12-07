@@ -1,10 +1,11 @@
 import numpy as np
 from pathlib import Path
-from typing import Literal
 import json
 from enum import Enum
+from typing import Literal, Protocol
+from functools import partial
 
-from ....hydra_utils import register_config
+from ....config_registry import register_config, link
 
 class Neuron(Enum):
     EXCITATORY = 1
@@ -12,7 +13,9 @@ class Neuron(Enum):
     SOM = 3
     INHIBITORY = 4
 
-@register_config("sampler", "exc_pv_som", exclude=["n_neurons"])
+register_sampler_config = partial(register_config, "neuron_sampler", exclude=["n_neurons"])
+
+@register_sampler_config("exc_pv_som")
 def sample_exc_pv_som_neurons(n_neurons: int, p_pv: float, p_som: float) -> list[Neuron]:
     n_pv = round(p_pv * n_neurons)
     n_som = round(p_som * n_neurons)
@@ -20,14 +23,14 @@ def sample_exc_pv_som_neurons(n_neurons: int, p_pv: float, p_som: float) -> list
     assert n_exc > 0, f"p_pv + p_som = {p_pv + p_som}, which is >= 1.0, so there would be no excitatory neurons left"
     return [Neuron.EXCITATORY]*n_exc + [Neuron.PV]*n_pv + [Neuron.SOM]*n_som
 
-@register_config("sampler", "exc_inh", exclude=["n_neurons"])
+@register_sampler_config("exc_inh")
 def sample_exc_inh_neurons(n_neurons: int, p_inh: float) -> list[Neuron]:
     n_inh = round(p_inh * n_neurons)
     n_exc = n_neurons - n_inh
     assert n_exc > 0, f"p_inh = {p_inh}, which is >= 1.0, so there would be no excitatory neurons left"
     return [Neuron.EXCITATORY]*n_exc + [Neuron.INHIBITORY]*n_inh
 
-@register_config("sampler", "exc", exclude=["n_neurons"])
+@register_sampler_config("exc")
 def sample_exc_neurons(n_neurons: int) -> list[Neuron]:
     return [Neuron.EXCITATORY]*n_neurons
 
@@ -66,3 +69,8 @@ def load_neurons(work_dir: Path) -> tuple[np.ndarray, dict[str, int], dict[str, 
     neuron_map = json.loads(str(data["neuron_map"]))
     neuron_ranges = get_neuron_ranges(neurons, neuron_map)
     return neurons, neuron_map, neuron_ranges
+
+@link("neuron_sampler")
+class NeuronSampler(Protocol):
+    """A neuron sampling recipe with its config values already bound (p_pv, p_som, ...). Only 'n_neurons' is missing."""
+    def __call__(self, *, n_neurons: int) -> list[Neuron]: ...
