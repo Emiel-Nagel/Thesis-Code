@@ -2,10 +2,10 @@ import numpy as np
 from pathlib import Path
 import json
 from enum import Enum
-from typing import Literal, Protocol
+from typing import Literal, Annotated, Callable
 from functools import partial
 
-from ....config_registry import register_config, link
+from ....config_registry import register_config, Group
 
 class Neuron(Enum):
     EXCITATORY = 1
@@ -14,6 +14,7 @@ class Neuron(Enum):
     INHIBITORY = 4
 
 register_sampler_config = partial(register_config, "neuron_sampler", exclude=["n_neurons"])
+NeuronSampler = Annotated[Callable[[int], list[Neuron]], Group("decay_sampler")]
 
 @register_sampler_config("exc_pv_som")
 def sample_exc_pv_som_neurons(n_neurons: int, p_pv: float, p_som: float) -> list[Neuron]:
@@ -69,8 +70,3 @@ def load_neurons(work_dir: Path) -> tuple[np.ndarray, dict[str, int], dict[str, 
     neuron_map = json.loads(str(data["neuron_map"]))
     neuron_ranges = get_neuron_ranges(neurons, neuron_map)
     return neurons, neuron_map, neuron_ranges
-
-@link("neuron_sampler")
-class NeuronSampler(Protocol):
-    """A neuron sampling recipe with its config values already bound (p_pv, p_som, ...). Only 'n_neurons' is missing."""
-    def __call__(self, *, n_neurons: int) -> list[Neuron]: ...

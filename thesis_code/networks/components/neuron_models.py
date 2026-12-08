@@ -1,12 +1,10 @@
 import torch
 import snntorch as snn
 from snntorch.surrogate import fast_sigmoid
-from typing import Literal, Protocol
-from hydra_zen import builds
-from dataclasses import dataclass
+from typing import Literal, Annotated, Callable
 from functools import partial
 
-from ....config_registry import register_config, link
+from ....config_registry import register_config, Group
 
 from .linears import DaleslawLinear, MaskedKaimingLinear
 from .alif_implementation import ALIFRLeaky
@@ -32,7 +30,7 @@ class MaskedRecurrentMixin:
         self.recurrent.reset()
         self._state = self.reset_mem()
 
-    def get_recurrent_weights(self) -> torch.Tensor:
+    def get_weights(self) -> torch.Tensor:
         return self.recurrent.get_weights()
 
     def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
@@ -43,16 +41,7 @@ class MaskedRecurrentMixin:
         if callable(getattr(self.recurrent, "apply_daleslaw", None)):
             self.recurrent.apply_daleslaw()
 
-@dataclass
-class NeuronModelConfigBase:
-    use_daleslaw: bool = True
-    threshold: float = 1.0
-    learn_beta: bool = True
-    learn_threshold: bool = False
-    learn_recurrent: bool = True
-    reset_mechanism: str = "zero"
-
-register_neuron_config = partial(register_config, "neuron_models", partial=True, exclude=["beta", "rec_matrix"], bases=(NeuronModelConfigBase,), spike_grad=builds(fast_sigmoid, slope=25))
+register_neuron_config = partial(register_config, "neuron_models", partial=True, exclude=["beta", "rec_matrix"])
 
 @register_neuron_config("rleaky")
 class MaskedRLeaky(MaskedRecurrentMixin, snn.RLeaky):
@@ -87,10 +76,10 @@ class MaskedRLeaky(MaskedRecurrentMixin, snn.RLeaky):
 class MaskedRSynaptic(MaskedRecurrentMixin, snn.RSynaptic):
     def __init__(
         self,
-        alpha: float | torch.Tensor,
         beta: float | torch.Tensor,
         rec_matrix: torch.Tensor,
         *,
+        alpha: float | torch.Tensor,
         use_daleslaw: bool = True,
         threshold: float = 1.0,
         spike_grad: torch.autograd.Function = fast_sigmoid(slope=25),
@@ -119,11 +108,11 @@ class MaskedALIFRLeaky(MaskedRecurrentMixin, ALIFRLeaky):
     def __init__(
         self,
         beta: float | torch.Tensor,
+        rec_matrix: torch.Tensor,
+        *,
         beta_w: float | torch.Tensor,
         a: float | torch.Tensor,
         b: float | torch.Tensor,
-        rec_matrix: torch.Tensor,
-        *,
         use_daleslaw: bool = True,
         threshold: float = 1.0,
         spike_grad: torch.autograd.Function = fast_sigmoid(slope=25),
@@ -156,11 +145,7 @@ class MaskedALIFRLeaky(MaskedRecurrentMixin, ALIFRLeaky):
             )
 
 NeuronModelType = MaskedRLeaky | MaskedRSynaptic | MaskedALIFRLeaky
-
-@link("neuron_models", default="rleaky")
-class NeuronModelFactory(Protocol):     # use this type when a function needs a neuron model when building the net
-    """A neuron class with its config values already bound. Only the runtime data is still missing (beta, rec_matrix)."""
-    def __call__(self, *, beta: float | torch.Tensor, rec_matrix: torch.Tensor) -> NeuronModelType: ...
+NeuronModelFactory = Annotated[Callable[[float | torch.Tensor, torch.Tensor], NeuronModelType], Group("neuron", default="rleaky")]
 
 # Link, not a new type: 
 # It tells the config registry that this parameter is filled by a variant from

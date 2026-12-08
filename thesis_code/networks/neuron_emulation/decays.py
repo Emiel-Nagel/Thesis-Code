@@ -2,10 +2,10 @@ import torch
 import torch.nn as nn
 from scipy import stats
 from functools import partial
-from typing import Protocol
+from typing import Annotated, Callable
 
 from ...parameter_sampling import tau_to_beta, sample_heterogeneous_uniform, sample_heterogeneous_normal
-from ....config_registry import register_config, link
+from ....config_registry import register_config, Group
 
 from .neurons import Neuron
 
@@ -30,6 +30,7 @@ decay_ranges: dict[str, tuple[float, float]] = {
 }
 
 register_decay_sampler_config = partial(register_config, "decay_sampler", exclude=["dt", "neurons"])
+DecaySampler = Annotated[Callable[[float, list[Neuron]], torch.Tensor], Group("decay_sampler")]
 
 @register_decay_sampler_config("single_value")
 def sample_decays_single_value(dt: float, neurons: list[Neuron], tau_single_value: float) -> torch.Tensor:
@@ -52,14 +53,6 @@ def sample_decays_biological(dt: float, neurons: list[Neuron]) -> torch.Tensor:
     tau_upper_bounds = torch.tensor([decay_ranges[neuron.name][1] for neuron in neurons])
     sampled_taus = sample_heterogeneous_uniform(len(neurons), tau_upper_bounds, tau_lower_bounds)
     return tau_to_beta(dt, sampled_taus)
-
-@link("decay_sampler")
-class DecaySampler(Protocol):
-    """A decay sampling recipe with its config values already bound (tau_mean, tau_std, ...). Only 'dt' and 'neurons' are missing."""
-    def __call__(self, *, dt: float, neurons: list[Neuron]) -> torch.Tensor: ...
-
-
-
 
 
 class FloatingBeta(nn.Module):

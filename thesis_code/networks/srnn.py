@@ -2,15 +2,23 @@ import torch
 import torch.nn as nn
 
 from .components.linears import DaleslawLinear
-from .components.neuron_models import OutputLayer, StandardRecurrentLayer, SynapticRecurrentLayer
+from .components.connections import Connection
+from .components.neuron_models import NeuronModelType
+from .components.output_layer import OutputLayer
 
 class SRNN(nn.Module):
     def __init__(self,
-            modules: list[nn.Module] = [],
+            connections: list[Connection] = [],
+            rec_layers: list[NeuronModelType] = [],
+            out_layer: OutputLayer = None,
         ) -> None:
         super().__init__()
 
-        self.modules = nn.ModuleList(modules)
+        # TODO: add assert here I think
+
+        self.connections = nn.ModuleList(connections)
+        self.rec_layers = nn.ModuleList(rec_layers)
+        self.out_layer = out_layer
 
     def reset(self) -> None:
         for module in self.modules:

@@ -1,18 +1,21 @@
 """Minimal registry: group = element, name = variant, Annotated hints link parameters to groups. No Hydra ConfigStore, no hydra_zen."""
 from __future__ import annotations
+from mlflow import MlflowClient
 import inspect
-from dataclasses import dataclass
-from typing import Annotated, Any, Callable, Iterable, get_type_hints
-from omegaconf import DictConfig, OmegaConf
+from dataclasses import dataclass, field
+from typing import Any, Annotated, Callable, Iterable, get_type_hints, get_origin, get_args
+from omegaconf import DictConfig, OmegaConf, MISSING
+from hydra.core.hydra_config import HydraConfig
+from hydra.core.config_store import ConfigStore
+from hydra.experimental.callback import Callback
+from hydra_plugins.hydra_submitit_launcher.config import SlurmQueueConf
+from pathlib import Path
+import os
 
 @dataclass(frozen=True)
 class Group:
     name: str
     default: str | None = None
-
-def link_group(group: str, default: str | None = None, base: Any = Callable):
-    """Type hint saying: this parameter is a variant of `group`."""
-    return Annotated[base, Group(group, default)]
 
 _PROTOCOLS: dict[type, Group] = {}
 
@@ -24,25 +27,37 @@ def link(group: str, default: str | None = None):
     return deco
 
 @dataclass(frozen=True)
-class BaseConfig:
+class ConfigBase:
     target: Callable
     partial: bool
     runtime: tuple[str, ...]          # parameters supplied in code, not in YAML
 
-_REG: dict[tuple[str, str], BaseConfig] = {}
+_REG: dict[tuple[str, str], ConfigBase] = {}
 _VAR = (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD)
 
 def _fn(target): return target.__init__ if inspect.isclass(target) else target
 
-def links_of(target: Callable) -> dict[str, Group]:
-    return {p: m for p, h in get_type_hints(_fn(target), include_extras=True).items()
-            for m in getattr(h, "__metadata__", ()) if isinstance(m, Group)}
+def _group_of(h) -> Group | None:
+    for m in getattr(h, "__metadata__", ()):
+        if isinstance(m, Group): return m
+    return _PROTOCOLS.get(h) if isinstance(h, type) else None
+
+def links_of(target: Callable) -> dict[str, tuple[Group, str]]:
+    """parameter -> (group, kind) with kind in {"one", "list", "dict"}; handles X, list[X] and dict[str, X] for linked X."""
+    out = {}
+    for p, h in get_type_hints(_fn(target), include_extras=True).items():
+        origin, args = get_origin(h), get_args(h)
+        if origin is list and args and (g := _group_of(args[0])): out[p] = (g, "list")
+        elif origin is dict and len(args) == 2 and (g := _group_of(args[1])): out[p] = (g, "dict")
+        elif origin is Annotated and (g := _group_of(h)): out[p] = (g, "one")
+        elif (g := _group_of(h)): out[p] = (g, "one")
+    return out
 
 def register_config(group: str, name: str | None = None, *, partial: bool = True, exclude: Iterable[str] = ()):
     def deco(target):
         name_ = name or target.__name__
         if (group, name_) in _REG: raise ValueError(f"config '{group}/{name_}' is already registered")
-        _REG[(group, name_)] = BaseConfig(target, partial, tuple(exclude))
+        _REG[(group, name_)] = ConfigBase(target, partial, tuple(exclude))
         return target
     return deco
 
@@ -54,13 +69,86 @@ def expand(spec, group: str, path: str = "") -> dict:
     name = spec.pop("type")
     if (group, name) not in _REG: raise KeyError(f"{path}: unknown type '{name}' (options: {sorted(n for g, n in _REG if g == group)})")
     e = _REG[(group, name)]; links = links_of(e.target)
-    for p, g in links.items():
-        if p not in spec and g.default: spec[p] = {"type": g.default}
+    for p, (g, kind) in links.items():
+        if kind == "one" and p not in spec and g.default: spec[p] = {"type": g.default}
     params = {p: v for p, v in inspect.signature(e.target).parameters.items() if v.kind not in _VAR and p not in e.runtime}
     unknown = set(spec) - set(params)
     if unknown: raise TypeError(f"{path}={name}: unexpected {sorted(unknown)}; allowed {sorted(params)}")
     missing = [p for p, v in params.items() if v.default is inspect.Parameter.empty and p not in spec]
     if missing: raise TypeError(f"{path}={name}: missing {missing}")
     out = {"_target_": f"{e.target.__module__}.{e.target.__qualname__}", "_partial_": e.partial}
-    out.update({k: expand(v, links[k].name, f"{path}={name}") if k in links else v for k, v in spec.items()})
+    sub = f"{path}={name}"
+    for k, v in spec.items():
+        if k not in links: out[k] = v; continue
+        g, kind = links[k]
+        out[k] = (expand(v, g.name, sub) if kind == "one" else
+                  [expand(x, g.name, f"{sub}.{k}[{i}]") for i, x in enumerate(v)] if kind == "list" else
+                  {n: expand(x, g.name, f"{sub}.{k}[{n}]") for n, x in v.items()})
     return out
+
+def flatten_config(d: dict, prefix: str = "", sep: str = ".") -> dict:
+    out = {}
+    for k, v in d.items():
+        key = f"{prefix}{sep}{k}" if prefix else str(k)
+        if isinstance(v, dict):
+            out.update(flatten_config(v, key, sep))
+        else:
+            out[key] = v
+    return out
+
+def out_dir() -> Path:
+    return Path(HydraConfig.get().runtime.output_dir)
+
+class MlflowSweepCallback(Callback):
+    def on_multirun_start(self, config, **kwargs):
+        client = MlflowClient()                       # uses MLFLOW_TRACKING_URI
+        exp = client.get_experiment_by_name(config.mlflow.experiment)
+        exp_id = exp.experiment_id if exp else client.create_experiment(config.mlflow.experiment)
+        run = client.create_run(exp_id, run_name=config.mlflow.sweep_name)
+        self.parent_id = run.info.run_id
+        os.environ["MLFLOW_PARENT_RUN_ID"] = self.parent_id   # inherited by the SLURM tasks
+
+    def on_multirun_end(self, config, **kwargs):
+        MlflowClient().set_terminated(self.parent_id, status="FINISHED")         # FINISHED
+
+ConfigStore.instance().store(
+    group="hydra/launcher",
+    name="slurm_thesis",
+    node=SlurmQueueConf(
+        partition="neurophys,battaglialab,neuroinf",
+        exclude="cn40",
+        gres="gpu:1",
+        cpus_per_task=4,
+        mem_per_cpu=6000,
+        timeout_min=360,
+        array_parallelism=2,
+        setup=["export MKL_THREADING_LAYER=GNU"],
+    ),
+    provider="thesis",
+)
+
+@dataclass
+class BaseConig:
+    defaults: list[Any] = field(default_factory=lambda: [
+        "_self_",
+        {"override /hydra/launcher": "submitit_slurm"},
+        {"slurm_config@hydra.launcher": None},
+    ])
+    hydra: Any = field(default_factory=lambda: {
+        "mode": "MULTIRUN",
+        "sweeper": {"params": {"experiment": "glob(*)", "seed": "range(1,6)",}},
+        "sweep": {
+            "dir": "results/${now:%Y-%m-%d_%H-%M-%S}",
+            "subdir": "${hydra.job.override_dirname}/seed=${seed}",
+        },
+        "job": {"config": {"override_dirname": {"exclude_keys": ["seed"]}}},
+        "callbacks": {"mlflow_sweep": {"_target_": "mypkg.callbacks.MlflowSweepCallback"}},
+    })
+    seed: int = 0
+    experiment: Any = MISSING
+
+@dataclass
+class Config(BaseConig):
+    net: Any = MISSING
+    task: Any = MISSING
+    train_cfg: TrainConfig = field(default_factory=TrainConfig)

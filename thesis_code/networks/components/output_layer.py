@@ -11,16 +11,13 @@ class OutputLayer(nn.Module):
     def reset(self) -> None:
         self.mem = self.neurons.init_leaky()
 
-    def get_weights(self) -> torch.Tensor:
-        return self.weights.get_weights()
-
     def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-        x = self.weights(x)
+        x = self.weights(x)     # TODO: remove this
         spk, self.mem = self.neurons(x, self.mem)
         return spk, self.mem
 
     def forward_sequence(self, x_seq: torch.Tensor) -> tuple[list, list]:
-        x_seq = self.weights(x_seq)
+        x_seq = self.weights(x_seq)     # TODO: remove this
         spk_outs, mem_outs = [], []
 
         for x in x_seq.unbind(0):

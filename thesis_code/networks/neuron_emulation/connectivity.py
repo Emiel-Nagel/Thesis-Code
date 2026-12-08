@@ -61,6 +61,17 @@ def build_forward_matrix(neurons_pre: list[Neuron], neurons_post: list[Neuron]) 
     type_idx_post = torch.tensor([type_order.index(n) for n in neurons_post], dtype=torch.long)
     return type_matrix[type_idx_pre][:, type_idx_post]
 
+def build_forward_matrix_output(neurons: list[Neuron], output_dim: int) -> torch.Tensor:
+    """
+    Ensures only excitatory neurons in the hidden layer connect to the output layer.
+    Weights are a balance of positive and negative, ensured by creating a checkerboard pattern pattern.
+    Make sure both dims are even numbers, else the individual rows and columns will sum to +1 or -1, which creates a slight bias.
+    """
+    mask = torch.tensor([n is Neuron.EXCITATORY for n in neurons])
+    rank = mask.cumsum(0) - 1
+    signs = 1 - 2 * ((rank[:, None] + torch.arange(output_dim)) % 2)
+    return (signs * mask[:, None]).to(torch.int8)
+
 # def build_pruned_matrix(rec_matrix: torch.Tensor) -> torch.Tensor:
 #     """
 #     Constructs a new pruned matrix where all connections are scrambled.
@@ -109,12 +120,3 @@ def sample_exc_inh_recurrent_matrices(n_neurons: int, p_inh: float) -> torch.Ten
     n_exc = n_neurons - n_inh
     one_dim_tensor = torch.cat([torch.ones(n_exc), -torch.ones(n_inh)])
     return one_dim_tensor.unsqueeze(1).expand(-1, n_neurons).clone()
-
-def create_forward_matrix_output(seed: int, neurons: list[Neuron], output_dim: int, device: torch.device) -> torch.Tensor:
-    """
-    Ensures only excitatory neurons in the hidden layer connect to the output layer.
-    Weights are a balance of positive and negative.
-    """
-    forward_output_mask = torch.tensor([n.value for n in neurons], device=device) == Neuron.EXCITATORY.value
-    # TODO: finish this!
-    return torch.ones(len(neurons), output_dim, device=device) * forward_output_mask[:, None]

@@ -78,21 +78,13 @@ class BaseConfig:
 
 @dataclass
 class Config(BaseConfig):
-    net: SRNNConfig = field(default_factory=SRNNConfig)
+    net: Any = MISSING
     task: Any = MISSING
     train_cfg: TrainConfig = field(default_factory=TrainConfig)
 
 config_store.store(name="config", node=Config)
 
-def flatten_config(d: dict, prefix: str = "", sep: str = ".") -> dict:
-    out = {}
-    for k, v in d.items():
-        key = f"{prefix}{sep}{k}" if prefix else str(k)
-        if isinstance(v, dict):
-            out.update(flatten_config(v, key, sep))
-        else:
-            out[key] = v
-    return out
+
 
 _VAR = (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD)
 

@@ -9,7 +9,9 @@ import logging
 import os
 from dotenv import load_dotenv
 
-from .hydra_utils import Config, flatten_config, out_dir
+from .config_registry import expand, flatten_config
+
+# from .hydra_utils import Config, flatten_config, out_dir
 
 from .thesis_code.tasks import Task
 
@@ -39,7 +41,7 @@ def run(cfg: Config) -> None:
         run_id = run.info.run_id
         task: Task = instantiate(cfg.task, device=device)
         regularizer = instantiate(cfg.regularizer)
-
+        net = instantiate(expand(cfg.net, "net"))
 
 
         net, net_control = build_srnns(

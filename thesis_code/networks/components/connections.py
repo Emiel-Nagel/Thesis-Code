@@ -12,6 +12,12 @@ class Connection(nn.Module):
         super().__init__()
         self.weights = DaleslawLinear(forward_matrix) if use_daleslaw else MaskedKaimingLinear(forward_matrix)
 
+    def reset(self) -> None:
+        self.weights.reset()
+
+    def get_weights(self) -> torch.Tensor:
+        return self.weights.get_weights()
+
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.weights(x)
 
@@ -19,4 +25,4 @@ class Connection(nn.Module):
         if callable(getattr(self.weights, "apply_daleslaw", None)):
             self.weights.apply_daleslaw()
 
-ConnectionFactory = Annotated[Callable[..., Connection], Group("connections")]
+ConnectionFactory = Annotated[Callable[[torch.Tensor], Connection], Group("connections")]
