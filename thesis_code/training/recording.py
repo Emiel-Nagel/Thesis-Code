@@ -1,31 +1,52 @@
 import torch
 import numpy as np
 from pathlib import Path
-from concurrent.futures import ThreadPoolExecutor, Future
 from collections import defaultdict
+from typing import Any, Iterator
 
 from .recordings_io import save_recordings, open_recordings
 
-_pool = ThreadPoolExecutor(max_workers=1)
+class _Pending:
+    """A GPU->CPU copy queued on the current CUDA stream. Reading it waits only for that copy."""
+    def __init__(self, t: torch.Tensor) -> None:
+        self.buf = torch.empty(t.shape, dtype=t.dtype, device="cpu", pin_memory=True)
+        self.buf.copy_(t.detach(), non_blocking=True)       # same stream as the producing kernels -> correctly ordered
+        self.event = torch.cuda.Event()
+        self.event.record()
 
-def gpu_to_cpu_async(t: torch.Tensor) -> Future:
-    # ensures gpu doesn't have to sync with cpu when copying a tensor to cpu
-    t = t.detach()
-    return _pool.submit(lambda: t.to("cpu"))  # returns a Future
+    def result(self) -> np.ndarray:
+        self.event.synchronize()
+        return self.buf.numpy()
+
+def _flatten_sequence(key: str, value: Any) -> Iterator[tuple[str, Any]]:
+    """lists / tuples of tensors become key_0, key_1, ... (one recording per layer)."""
+    if isinstance(value, (list, tuple)):
+        for i, v in enumerate(value):
+            yield from _flatten_sequence(f"{key}_{i}", v)
+    else:
+        yield key, value
 
 class Recorder:
-    def __init__(self) -> None:
-        self.recordings = defaultdict(list)
+    def __init__(self, leading_dim: str = "epoch") -> None:
+        self.leading_dim = leading_dim
+        self.recordings: dict[str, list] = defaultdict(list)
 
     def record(self, **items) -> None:
-        for key, value in items:
+        def _flatten_all(items: dict) -> Iterator[tuple[str, Any]]:
+            for key, value in items.items():
+                yield from _flatten_sequence(key, value)
+
+        for key, value in _flatten_all(items):
             if isinstance(value, torch.Tensor):
-                value = gpu_to_cpu_async(value.detach().clone())
+                value = _Pending(value) if value.is_cuda else value.detach().clone().numpy()
             self.recordings[key].append(value)
 
-    def save(self, path: Path) -> None:
-        np_recordings = {k: np.asarray(v) for k, v in self.recordings.items()}
-        save_recordings(path, np_recordings)
+    def save(self, dir: Path) -> None:
+        def _format_data(data: _Pending | Any) -> np.ndarray:
+            return np.stack([data.result() if isinstance(d, _Pending) else np.asarray(d) for d in data])
+
+        np_recordings = {key: _format_data(values) for key, values in self.recordings.items()}
+        save_recordings(dir / f"{self.leading_dim}.zarr", np_recordings, leading_dim=self.leading_dim)
 
     def clear(self) -> None:
         self.recordings = defaultdict(list)

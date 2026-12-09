@@ -5,6 +5,11 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 import time
 from pydantic import BaseModel
+import tempfile
+from pathlib import Path
+
+from ..networks.build_net import build_net
+from ..networks.srnn import SRNN
 
 def get_timestamp() -> int:
     return int(datetime.now(tz=ZoneInfo("Europe/Amsterdam")).timestamp() * 1000)
@@ -40,6 +45,19 @@ def log_metrics(metrics: Metrics, epoch: int, run_id: str, device: torch.device)
     torch.cuda.reset_peak_memory_stats(device)
     mlflow.log_metrics(metrics_dict, step=epoch, synchronous=False, timestamp=get_timestamp(), run_id=run_id)
 
-def log_model_checkpoint(net: SRNN, run_id: str) -> None:
-    # TODO: finish
-    mlflow.pytorch.log_model()
+def save_checkpoint(net, optimizer, epoch: int, run_id: str, name: str = "last") -> None:
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / f"{name}.pt"
+        torch.save({"epoch": epoch, "net": net.state_dict(), "optimizer": optimizer.state_dict()}, path)
+        mlflow.MlflowClient().log_artifact(run_id, str(path), artifact_path="checkpoints")
+
+def load_checkpoint(run_id: str, lr: float, device: torch.device) -> tuple[SRNN, torch.optim.Adam]:
+    path = mlflow.artifacts.download_artifacts(run_id=run_id, artifact_path="checkpoints/last.pt")
+    ckpt = torch.load(path, map_location="cpu", weights_only=True)
+
+    net = build_net(...).to(device)                    # same config, same runtime arguments
+    net.load_state_dict(ckpt["net"])
+    optimizer = torch.optim.Adam(net.parameters(), lr=lr)
+    optimizer.load_state_dict(ckpt["optimizer"])       # create it after net.to(device)
+    start_epoch = ckpt["epoch"] + 1
+    return net, optimizer, start_epoch

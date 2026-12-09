@@ -67,7 +67,7 @@ class SRNN(nn.Module):
         for layer in self.rec_layers:
             layer.clamp_beta()
 
-    def get_gradients(self) -> tuple[float, float]:
+    def get_gradients(self) -> torch.Tensor:
         grads = [p.grad for p in self.parameters() if p.grad is not None]
         if grads:
             n = sum(g.numel() for g in grads)
@@ -75,4 +75,4 @@ class SRNN(nn.Module):
             avg_grad = torch.stack(torch._foreach_norm(grads, 1)).sum() / n
         else:
             max_grad = avg_grad = torch.zeros(())
-        return max_grad.item(), avg_grad.item()
+        return torch.stack([max_grad, avg_grad])

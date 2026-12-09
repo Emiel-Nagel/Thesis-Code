@@ -7,7 +7,7 @@ from ..task_datasets.core import PreparedLoader
 
 @dataclass
 class Task:
-    dt: float           # TODO: fill out dt when creating the tasks
+    dt: float
     batch_size: int
     n_timepoints: int
     device: torch.device
@@ -17,4 +17,4 @@ class Task:
     output_dim: int
     download_dataset: Callable[[], None]
     compute_loss: Callable[[torch.Tensor, torch.Tensor], torch.Tensor]
-    measure_accuracy: Callable[[torch.Tensor, torch.Tensor], float]
+    measure_accuracy: Callable[[torch.Tensor, torch.Tensor], torch.Tensor]

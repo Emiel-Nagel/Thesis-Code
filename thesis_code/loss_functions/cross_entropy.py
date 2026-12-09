@@ -1,10 +1,10 @@
 import torch
 import torch.nn.functional as F
 
-def measure_accuracy(mem_outs: torch.Tensor, targets: torch.Tensor) -> float:
+def measure_accuracy(mem_outs: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
     probs = F.softmax(mem_outs, dim=-1)
     idx = probs.mean(dim=0).argmax(-1)
-    return (idx == targets).float().mean().item()   # counts the number of output indices that match with the targets
+    return (idx == targets).float().mean()   # counts the number of output indices that match with the targets
 
 def compute_loss(mem_outs: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
     """Should converge to cross-entropy loss
@@ -18,7 +18,7 @@ def compute_loss(mem_outs: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
     log_probs = torch.log(probs.mean(dim=0) + 1e-8) # to avoid log(0)
     return F.nll_loss(log_probs, targets)
 
-def measure_accuracy_multi_target(mem_outs: torch.Tensor, multi_targets: torch.Tensor) -> float:
+def measure_accuracy_multi_target(mem_outs: torch.Tensor, multi_targets: torch.Tensor) -> torch.Tensor:
     # multi_targets is of shape (N, C) where N is the batch dimension and C the number of classes
     # mem_outs has shape (T, N, C) where T is the time dimension
     # It has zeros everywhere, except ones for the correct labels
@@ -29,7 +29,7 @@ def measure_accuracy_multi_target(mem_outs: torch.Tensor, multi_targets: torch.T
     outs_predicted = mem_outs_ranked < n_classes[:, None]       # select n highest predictions
 
     hits = (outs_predicted & multi_targets.bool()).sum(dim=-1)  # equivalent of (idx == targets)
-    return (hits / n_classes).mean().item()
+    return (hits / n_classes).mean()
 
 def compute_loss_multi_target(mem_outs: torch.Tensor, multi_targets: torch.Tensor) -> torch.Tensor:
     # multi_targets is of shape (N, C) where N is the batch dimension and C the number of classes
@@ -39,7 +39,7 @@ def compute_loss_multi_target(mem_outs: torch.Tensor, multi_targets: torch.Tenso
     log_probs = torch.log(probs.mean(dim=0) + 1e-8) # to avoid log(0)
     return -(log_probs * targets_dist).sum(-1).mean()
 
-def measure_accuracy_multi_target_exclusive(mem_outs: torch.Tensor, multi_targets: torch.Tensor) -> float:      # TODO: adapt
+def measure_accuracy_multi_target_exclusive(mem_outs: torch.Tensor, multi_targets: torch.Tensor) -> torch.Tensor:      # TODO: adapt
     # multi_targets is of shape (N, C) where N is the batch dimension and C the number of classes
     # mem_outs has shape (T, N, C) where T is the time dimension
     # It has zeros everywhere, except ones for the correct labels
@@ -50,7 +50,7 @@ def measure_accuracy_multi_target_exclusive(mem_outs: torch.Tensor, multi_target
     outs_predicted = mem_outs_ranked < n_classes[:, None]       # select n highest predictions
 
     hits = (outs_predicted & multi_targets.bool()).sum(dim=-1)  # equivalent of (idx == targets)
-    return (hits / n_classes).mean().item()
+    return (hits / n_classes).mean()
 
 def compute_loss_multi_target_exclusive(mem_outs: torch.Tensor, multi_targets: torch.Tensor) -> torch.Tensor:   # TODO: adapt
     # multi_targets is of shape (N, C) where N is the batch dimension and C the number of classes
