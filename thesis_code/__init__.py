@@ -5,7 +5,7 @@ from .networks import components
 from . import parameter_sampling
 from . import recording
 from . import plotting
-from . import runs
+from . import _runs
 
 __all__ = [
     "SRNN",
@@ -15,5 +15,5 @@ __all__ = [
     "parameter_sampling",
     "recording",
     "plotting",
-    "runs",
+    "_runs",
 ]

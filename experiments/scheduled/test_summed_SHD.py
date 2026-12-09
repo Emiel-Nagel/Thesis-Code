@@ -1,7 +1,7 @@
 import torch
 from pathlib import Path
 
-from thesis_code import tasks, runs
+from thesis_code import _runs, tasks
 from thesis_code.build_net import build_srnns, RecurrentLayerConfig, SamplingConfig
 from thesis_code.run_logging import Logger
 from thesis_code.recording import Recorder, RecordingConfig
@@ -16,8 +16,8 @@ task = tasks.ClassifySummedSHD(
 )
 
 if __name__ == "__main__":
-    output_dir, seed = runs.get_args({"output_dir": Path, "seed": int})
-    output_dir = runs.create_seed_dir(output_dir, seed)
+    output_dir, seed = _runs.get_args({"output_dir": Path, "seed": int})
+    output_dir = _runs.create_seed_dir(output_dir, seed)
     logger = Logger(run_name=run_name, seed=seed)
 
     flushing = torch.set_flush_denormal(True)
@@ -86,5 +86,5 @@ if __name__ == "__main__":
             ),
         ),
     )
-    runs.save_net(net, optimizer, epoch=50, save_path=output_dir / "net.checkpoint.pt")
+    _runs.save_net(net, optimizer, epoch=50, save_path=output_dir / "net.checkpoint.pt")
     recorder.save(output_dir / "data_net")
