@@ -5,7 +5,7 @@ from functools import partial
 from typing import Annotated, Callable
 
 from ...parameter_sampling import tau_to_beta, sample_heterogeneous_uniform, sample_heterogeneous_normal
-from ....config_registry import register_config, Group
+from ...config_registry import register_config, Group
 
 from .neurons import Neuron
 

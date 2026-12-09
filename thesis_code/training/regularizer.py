@@ -1,7 +1,10 @@
 import torch
 import torch.nn as nn
-from hydra_zen import builds
+from typing import Annotated
 
+from ..config_registry import register_config, Group
+
+@register_config("regularizers", "standard", partial=False)
 class Regularizer(nn.Module):
     def __init__(self, lam_lower: float, v_lower: float, lam_uppers: list[float], v_uppers: list[float], L: int = 2) -> None:
         """
@@ -19,6 +22,8 @@ class Regularizer(nn.Module):
         self.L = L
 
     def forward(self, hidden_spks: list[torch.Tensor]) -> torch.Tensor:
+        assert len(self.lam_uppers) == len(hidden_spks), "Number of lam_uppers doesn't match the number of hidden layers"
+
         loss_regs = []
         for spks_h, lam_upper, v_upper in zip(hidden_spks, self.lam_uppers, self.v_uppers):
             # spks_h has shape (n_steps, batch_size, n_neurons), for example: (116, 128, 256)
@@ -28,4 +33,4 @@ class Regularizer(nn.Module):
             loss_regs.append((g_lower + g_upper).mean(dim=0))      # output shape should be scalar ()
         return torch.stack(loss_regs).sum()
 
-RegularizerConfig = builds(Regularizer, populate_full_signature=True, hydra_convert="all")
+RegularizerLink = Annotated[Regularizer, Group("regularizers")]     # partial=False in this case, cuz it has no runtime parameters

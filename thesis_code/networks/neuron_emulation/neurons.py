@@ -5,7 +5,7 @@ from enum import Enum
 from typing import Literal, Annotated, Callable
 from functools import partial
 
-from ....config_registry import register_config, Group
+from ...config_registry import register_config, Group
 
 class Neuron(Enum):
     EXCITATORY = 1

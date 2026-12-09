@@ -128,11 +128,17 @@ ConfigStore.instance().store(
 )
 
 @dataclass
+class MlflowConfig:
+    experiment: str = "thesis"
+    sweep_name: str = "${now:%Y-%m-%d_%H-%M-%S}"
+
+@dataclass
 class BaseConig:
     defaults: list[Any] = field(default_factory=lambda: [
         "_self_",
         {"override /hydra/launcher": "submitit_slurm"},
         {"slurm_config@hydra.launcher": None},
+        {"experiment": MISSING},                       # loads conf/experiment/<name>.yaml
     ])
     hydra: Any = field(default_factory=lambda: {
         "mode": "MULTIRUN",
@@ -145,10 +151,10 @@ class BaseConig:
         "callbacks": {"mlflow_sweep": {"_target_": "mypkg.callbacks.MlflowSweepCallback"}},
     })
     seed: int = 0
-    experiment: Any = MISSING
+    mlflow: MlflowConfig = field(default_factory=MlflowConfig)
 
 @dataclass
 class Config(BaseConig):
     net: Any = MISSING
     task: Any = MISSING
-    train_cfg: TrainConfig = field(default_factory=TrainConfig)
+    train_cfg: Any = MISSING

@@ -1,18 +1,21 @@
 import torch
-import mlflow
 import numpy as np
 
-from ..srnn import SRNN
+from ..config_registry import register_config
+
+from ..networks.srnn import SRNN
 from ..tasks import Task
 
 from .tracking import RateTracker, Metrics, log_metrics
 from .test import test_net
 from .recording import Recorder
-from .regularizer import Regularizer
+from .regularizer import RegularizerLink
 
+@register_config("training", "standard", exclude=["net", "task", "run_id", "device"])
 def train_net(net: SRNN, task: Task, run_id: str, device: torch.device, lr: float = 1e-3, n_epochs: int = 1, 
-        separate_timesteps: bool = False, regularizer: Regularizer = None,
-    ) -> tuple[SRNN, torch.optim.Optimizer, Recorder]:
+              regularizer: RegularizerLink | None = None, separate_timesteps: bool = False) -> tuple[SRNN, torch.optim.Optimizer, Recorder]:
+    
+    regularizer = regularizer()
     optimizer = torch.optim.Adam(net.parameters(), lr=lr)
     recorder = Recorder()
 
@@ -53,8 +56,8 @@ def train_net(net: SRNN, task: Task, run_id: str, device: torch.device, lr: floa
         acc_test, loss_test = test_net(net, task)
         log_metrics(
             Metrics(
-                train_loss=loss_val.item(),
-                train_accuracy=acc,
+                train_loss=float(np.mean(losses)),
+                train_accuracy=float(np.mean(accs)),
                 test_loss=loss_test,
                 test_accuracy=acc_test,
                 max_grad=max_grad,

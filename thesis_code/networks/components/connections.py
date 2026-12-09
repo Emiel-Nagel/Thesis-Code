@@ -2,7 +2,7 @@ import torch
 import torch.nn as nn
 from typing import Annotated, Callable
 
-from ....config_registry import register_config, Group
+from ...config_registry import register_config, Group
 
 from .linears import MaskedKaimingLinear, DaleslawLinear
 

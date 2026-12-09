@@ -1,6 +1,6 @@
 from typing import Annotated, Callable
 
-from ...config_registry import register_config, Group
+from ..config_registry import register_config, Group
 
 from ..parameter_sampling import tau_to_beta
 
@@ -21,17 +21,24 @@ def build_layer(dt: float, n_neurons: int, neuron_sampler: NeuronSampler, beta_s
 
 LayerFactory = Annotated[Callable[[float], tuple[list[Neuron], NeuronModelType]], Group("layers")]
 
-@register_config("net", "standard", exclude=["dt", "seed", "input_dim", "output_dim"])
+@register_config("net", "standard", exclude=["dt", "input_dim", "output_dim"])
 def build_net(dt: float, input_dim: int, output_dim: int, *, layers: list[LayerFactory], connections: list[ConnectionFactory], tau_out: float) -> SRNN:
+    assert len(connections) == len(rec_layers) + 1, "Number of connections doesn't match number of recurrent layers"
+
     neurons_pre = sample_exc_neurons(input_dim)
-    modules = []
+    forward_connections, rec_layers = [], []
+
     for make_layer, make_connection in zip(layers, connections[:-1]):       # don't include the final connection, that's for the output
         neurons, neuron_instance = make_layer(dt=dt)
         forward_matrix = build_forward_matrix(neurons_pre, neurons)
-        modules += [make_connection(forward_matrix), neuron_instance]
+
+        forward_connections += [make_connection(forward_matrix)]
+        rec_layers += [neuron_instance]
         neurons_pre = neurons
 
-    modules += [connections[-1](build_forward_matrix_output(neurons_pre, output_dim)),
-                OutputLayer(tau_to_beta(dt, tau_out))]
-
-    return SRNN(modules=modules)
+    forward_connections += [connections[-1](build_forward_matrix_output(neurons_pre, output_dim))]
+    return SRNN(
+        connections=forward_connections,
+        rec_layers=rec_layers,
+        out_layer=OutputLayer(tau_to_beta(dt, tau_out))
+    )

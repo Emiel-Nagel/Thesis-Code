@@ -4,7 +4,7 @@ from snntorch.surrogate import fast_sigmoid
 from typing import Literal, Annotated, Callable
 from functools import partial
 
-from ....config_registry import register_config, Group
+from ...config_registry import register_config, Group
 
 from .linears import DaleslawLinear, MaskedKaimingLinear
 from .alif_implementation import ALIFRLeaky
@@ -40,6 +40,11 @@ class MaskedRecurrentMixin:
     def apply_daleslaw(self) -> None:
         if callable(getattr(self.recurrent, "apply_daleslaw", None)):
             self.recurrent.apply_daleslaw()
+
+    def _apply(self, fn, *args, **kwargs):
+        super()._apply(fn, *args, **kwargs)
+        self._state = tuple(fn(s) for s in self._state)
+        return self
 
 register_neuron_config = partial(register_config, "neuron_models", partial=True, exclude=["beta", "rec_matrix"])
 

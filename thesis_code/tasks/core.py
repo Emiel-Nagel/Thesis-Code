@@ -7,7 +7,7 @@ from ..task_datasets.core import PreparedLoader
 
 @dataclass
 class Task:
-    dt: float
+    dt: float           # TODO: fill out dt when creating the tasks
     batch_size: int
     n_timepoints: int
     device: torch.device
