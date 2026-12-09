@@ -16,3 +16,5 @@ git lfs track "*.ipynb"
 git lfs track "*.png"
 
 git add .gitattributes
+
+python run_experiments.py mlflow.experiment=test_setup

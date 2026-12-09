@@ -1,0 +1,37 @@
+# @package _global_
+
+task:
+- type: shd
+  batch_size: 128
+  n_timepoints: 200
+
+net:
+  type: standard
+  tau_out: 20.0
+
+  layers:
+    - type: standard
+      n_neurons: 1024
+
+      neuron_sampler: {type: exc_pv_som, p_pv: 0.25, p_som: 0.25}
+      beta_sampler: {type: uniform, tau_lower: 9, tau_upper: 11}
+      neuron_model: {type: alifrleaky, threshold: 1.0, use_daleslaw: true}
+
+  connections:
+    - {type: standard, use_daleslaw: true}
+    - {type: standard, use_daleslaw: true}
+
+training: 
+- type: standard
+  n_epochs: 1
+  lr: 1.0e-3
+
+  separate_timesteps: false
+
+  regularizer:
+    type: standard
+    lam_lower: 100.0
+    v_lower: 1e-2
+    lam_uppers: [0.5]
+    v_uppers: [50.0]
+    L: 2

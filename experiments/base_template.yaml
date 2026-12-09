@@ -1,0 +1,70 @@
+# @package _global_
+# Base experiment: copy into experiments/scheduled/<name>.yaml and adapt.
+# Keep THIS file outside experiments/scheduled/, or `scheduled=glob(*)` will run it too.
+#
+# Not set here (comes from elsewhere):
+#   seed, mlflow.*                       -> root Config / sweep
+#   dt, input_dim, output_dim            -> task (net runtime arguments)
+#   device, run_id                       -> run_experiment
+#
+# Every block is `type: <variant name>` + that variant's parameters.
+# Unknown or missing keys are rejected when the config is expanded, before anything is built.
+# Values marked PLACEHOLDER are starting points to tune, not recommendations.
+
+task:
+  type: shd                        # shd | shd_summed   (group: tasks)
+  batch_size: 128
+  n_timepoints: 200                # dt = 1 / n_timepoints (seconds)
+
+net:
+  type: standard                   # group: net
+  tau_out: 20.0                    # output layer time constant, same units as dt  (CHECK UNITS)
+
+  layers:                          # one entry per hidden layer
+    - type: standard               # group: layers
+      n_neurons: 128
+
+      neuron_sampler:              # which neuron types make up the layer (group: sampler)
+        type: exc_pv_som           # exc_pv_som | exc_inh | exc
+        p_pv: 0.2                  # fractions (counts are round(p * n_neurons))
+        p_som: 0.1
+
+      beta_sampler:                # membrane decay per neuron (group: decay_sampler)
+        type: uniform              # single_value | uniform | normal | biological
+        tau_lower: 0.005           # PLACEHOLDER, same units as dt
+        tau_upper: 0.050           # PLACEHOLDER
+
+      neuron_model:                # neuron class (group: neuron_models)
+        type: rleaky               # rleaky | rsynaptic | alifrleaky
+        threshold: 1.0
+        use_daleslaw: true
+        learn_beta: true
+        learn_threshold: false
+        learn_recurrent: true
+        reset_mechanism: zero      # zero | subtract
+        # rsynaptic additionally needs:   alpha
+        # alifrleaky additionally needs:  beta_w, a, b   (and learn_beta_w / learn_a / learn_b)
+
+    # A second hidden layer = another entry here, plus one more connection below, plus one more
+    # entry in lam_uppers / v_uppers under training.regularizer.
+    # - type: standard
+    #   n_neurons: 64
+    #   ...
+
+  connections:                     # must have (number of layers + 1) entries: input->L1, L1->L2, ..., Ln->output
+    - {type: standard, use_daleslaw: true}
+    - {type: standard, use_daleslaw: true}
+
+training:
+  type: standard                   # group: training
+  lr: 1.0e-3
+  n_epochs: 50
+  separate_timesteps: false        # false = net.forward_sequence (faster), true = step by step
+
+  regularizer:                     # remove this whole block to train without a regularizer
+    type: standard                 # group: regularizers
+    lam_lower: 1.0e-3              # PLACEHOLDER
+    v_lower: 1.0                   # PLACEHOLDER: minimum spikes per neuron per sample
+    lam_uppers: [1.0e-3]           # one entry per hidden layer
+    v_uppers: [10.0]               # one entry per hidden layer
+    L: 2

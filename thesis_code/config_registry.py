@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any, Annotated, Callable, Iterable, get_type_hints, get_origin, get_args
 from omegaconf import DictConfig, OmegaConf, MISSING
 from hydra.core.hydra_config import HydraConfig
+from hydra.core.global_hydra import GlobalHydra
 from hydra.core.config_store import ConfigStore
 from hydra.experimental.callback import Callback
 from hydra_plugins.hydra_submitit_launcher.config import SlurmQueueConf
@@ -99,17 +100,24 @@ def flatten_config(d: dict, prefix: str = "", sep: str = ".") -> dict:
 def out_dir() -> Path:
     return Path(HydraConfig.get().runtime.output_dir)
 
+def _selected(config) -> list[str]:
+    options = sorted(GlobalHydra.instance().config_loader().get_group_options("scheduled"))
+    given = next((o.split("=", 1)[1] for o in config.hydra.overrides.task if o.startswith("scheduled=")), "glob(*)")
+    return options if given.startswith("glob") else given.split(",")       # only glob(*) and explicit names
+
+
 class MlflowSweepCallback(Callback):
     def on_multirun_start(self, config, **kwargs):
         client = MlflowClient()                       # uses MLFLOW_TRACKING_URI
         exp = client.get_experiment_by_name(config.mlflow.experiment)
         exp_id = exp.experiment_id if exp else client.create_experiment(config.mlflow.experiment)
-        run = client.create_run(exp_id, run_name=config.mlflow.sweep_name)
-        self.parent_id = run.info.run_id
+        self.parents = {name: client.create_run(exp_id, run_name=name).info.run_id for name in _selected(config)}
         os.environ["MLFLOW_PARENT_RUN_ID"] = self.parent_id   # inherited by the SLURM tasks
 
     def on_multirun_end(self, config, **kwargs):
-        MlflowClient().set_terminated(self.parent_id, status="FINISHED")         # FINISHED
+        client = MlflowClient()
+        for run_id in self.parents.values():
+            client.set_terminated(run_id, "FINISHED")
 
 ConfigStore.instance().store(
     group="hydra/launcher",
@@ -157,4 +165,4 @@ class BaseConig:
 class Config(BaseConig):
     net: Any = MISSING
     task: Any = MISSING
-    train_cfg: Any = MISSING
+    training: Any = MISSING

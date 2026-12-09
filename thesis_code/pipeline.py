@@ -1,17 +1,18 @@
 import torch
 import mlflow
-import hydra
+from hydra.core.hydra_config import HydraConfig
 from hydra_zen import instantiate
 from omegaconf import OmegaConf
 import logging
+import json
 
 import os
 from dotenv import load_dotenv
 
-from .config_registry import expand, flatten_config, Config, out_dir
-from .tasks import Task
-from .networks import SRNN
-from . import networks, tasks, training     # used for expand()
+from thesis_code.config_registry import expand, flatten_config, Config, out_dir
+from thesis_code.tasks import Task
+from thesis_code.networks import SRNN
+from thesis_code import networks, tasks, training     # used for expand()
 
 load_dotenv()
 log = logging.getLogger(__name__)
@@ -27,14 +28,14 @@ torch.set_num_threads(4)
 device = torch.device("cuda") if torch.cuda.is_available() else torch.device("mps") if torch.backends.mps.is_available() else torch.device("cpu")
 log.info(f"Using device: {device}")
 
-@hydra.main(config_name="config", config_path="conf", version_base=None)
 def run(cfg: Config) -> None:
     experiment = mlflow.set_experiment(cfg.mlflow.experiment)
     log.info(f"Experiment set to {cfg.mlflow.experiment}")
     torch.manual_seed(cfg.seed)
 
-    parent_run_id = os.environ.get("MLFLOW_PARENT_RUN_ID")
-    with mlflow.start_run(experiment_id=experiment.experiment_id, run_name=f"seed {cfg.seed}", nested=True, parent_run_id=parent_run_id) as run:
+    choice = HydraConfig.get().runtime.choices["scheduled"]
+    parents = json.loads(os.environ.get("MLFLOW_PARENT_RUN_IDS", "{}"))
+    with mlflow.start_run(experiment_id=experiment.experiment_id, run_name=f"seed_{cfg.seed}", nested=True, parent_run_id=parents.get(choice)) as run:
         mlflow.log_params(flatten_config(OmegaConf.to_container(cfg, resolve=True)))
         run_id = run.info.run_id
 
@@ -51,8 +52,6 @@ def run(cfg: Config) -> None:
         iteration_recorder.save(output_dir)
 
         mlflow.log_artifacts(out_dir() / ".hydra")
-        mlflow.log_artifacts("thesis_code")
+        mlflow.log_artifacts("thesis_code", "thesis_code")
+        mlflow.log_artifacts("experiments", "experiments")
         mlflow.log_artifacts(output_dir)
-
-if __name__ == "__main__":
-    run()
