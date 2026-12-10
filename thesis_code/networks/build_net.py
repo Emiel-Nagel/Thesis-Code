@@ -23,7 +23,8 @@ LayerFactory = Annotated[Callable[[float], tuple[list[Neuron], NeuronModelType]]
 
 @register_config("net", "standard", exclude=["dt", "input_dim", "output_dim"])
 def build_net(dt: float, input_dim: int, output_dim: int, *, layers: list[LayerFactory], connections: list[ConnectionFactory], tau_out: float) -> SRNN:
-    assert len(connections) == len(rec_layers) + 1, "Number of connections doesn't match number of recurrent layers"
+    assert len(connections) == len(layers) + 1, \
+        f"need {len(layers) + 1} connections for {len(layers)} layers, got {len(connections)}"
 
     neurons_pre = sample_exc_neurons(input_dim)
     forward_connections, rec_layers = [], []

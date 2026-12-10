@@ -1,6 +1,6 @@
 import torch
 
-from ..srnn import SRNN
+from ..networks.srnn import SRNN
 from ..tasks import Task
 
 def test_net(net: SRNN, task: Task, max_iters: int = None) -> tuple[float, float]:

@@ -12,7 +12,7 @@ from .regularizer import RegularizerLink
 
 @register_config("training", "standard", exclude=["net", "task", "run_id", "device"])
 def train_net(net: SRNN, task: Task, run_id: str, device: torch.device, lr: float = 1e-3, n_epochs: int = 1, 
-              regularizer: RegularizerLink | None = None, separate_timesteps: bool = False) -> tuple[SRNN, torch.optim.Optimizer, Recorder, Recorder]:
+              regularizer: RegularizerLink = None, separate_timesteps: bool = False) -> tuple[SRNN, torch.optim.Optimizer, Recorder, Recorder]:
     
     optimizer = torch.optim.Adam(net.parameters(), lr=lr)
     epoch_recorder = Recorder("epoch")          # loss, accuracy, weights, hidden spikes per epoch
@@ -35,11 +35,16 @@ def train_net(net: SRNN, task: Task, run_id: str, device: torch.device, lr: floa
             spk_outs, mem_outs, hidden_spks, hidden_mems = forward_fn(data)
 
             loss_val = task.compute_loss(mem_outs, targets)
+            print("Loss val pre-regularization", loss_val)
             if regularizer is not None:
                 loss_val = loss_val +  regularizer(hidden_spks)
+            print("Loss val post-regularization", loss_val)
 
             optimizer.zero_grad()
             loss_val.backward()
+
+            bad = [n for n, p in net.named_parameters() if p.grad is not None and not torch.isfinite(p.grad).all()]
+            print("non-finite grads:", bad)
 
             grads[iteration] = net.get_gradients()     # max_grad, avg_grad
 
@@ -56,8 +61,8 @@ def train_net(net: SRNN, task: Task, run_id: str, device: torch.device, lr: floa
                 train_accuracy=(acc_sum / n_iters).item(),
                 test_loss=loss_test,
                 test_accuracy=acc_test,
-                max_grad=grads[:, 0],
-                avg_grad=grads[:, 1],
+                max_grad=grads[:, 0].mean().item(),
+                avg_grad=grads[:, 1].mean().item(),
             ),
             epoch, run_id, device
         )

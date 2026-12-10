@@ -46,7 +46,7 @@ class Recorder:
             return np.stack([data.result() if isinstance(d, _Pending) else np.asarray(d) for d in data])
 
         np_recordings = {key: _format_data(values) for key, values in self.recordings.items()}
-        save_recordings(dir / f"{self.leading_dim}.zarr", np_recordings, leading_dim=self.leading_dim)
+        save_recordings(dir / f"data_{self.leading_dim}s.zarr", np_recordings, leading_dim=self.leading_dim)
 
     def clear(self) -> None:
         self.recordings = defaultdict(list)

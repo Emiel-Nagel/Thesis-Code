@@ -8,7 +8,7 @@ from ..task_datasets import SHD, SHD_Summed
 
 from .core import Task
 
-register_task_config = partial(register_config, "tasks", partial=True, exclude=["batch_size", "n_timepoints", "device"])
+register_task_config = partial(register_config, "tasks", partial=True, exclude=["device"])
 
 @register_task_config("classify_SHD")
 class ClassifySHD(Task):

@@ -26,7 +26,7 @@ class MaskedRecurrentMixin:
 
         self._state: tuple[torch.Tensor, ...] = self.reset_mem()
 
-    def reset(self) -> None:
+    def reset_state(self) -> None:
         self.recurrent.reset()
         self._state = self.reset_mem()
 
@@ -150,10 +150,9 @@ class MaskedALIFRLeaky(MaskedRecurrentMixin, ALIFRLeaky):
             )
 
 NeuronModelType = MaskedRLeaky | MaskedRSynaptic | MaskedALIFRLeaky
-NeuronModelFactory = Annotated[Callable[[float | torch.Tensor, torch.Tensor], NeuronModelType], Group("neuron", default="rleaky")]
+NeuronModelFactory = Annotated[Callable[[float | torch.Tensor, torch.Tensor], NeuronModelType], Group("neuron_models", default="rleaky")]
 
-# Link, not a new type: 
-# It tells the config registry that this parameter is filled by a variant from
-# the "neuron_models" config group (rleaky, rsynaptic, ...). It is a factory, not a NeuronModelType, because
-# `beta` and `rec_matrix` depend on the sampled neurons, so they only exist at runtime.
+# NeuronModelFactory is a link. It specifies an initialized neuronmodel is required at the location of usage.
+# It tells the config registry that this parameter is filled by a variant from the "neuron_models" config group (rleaky, rsynaptic, ...). 
+# It is a factory, not a NeuronModelType, because `beta` and `rec_matrix` depend on the sampled neurons, so they only exist at runtime.
 # The registry binds the YAML values (threshold, alpha, ...) and the caller supplies those two.

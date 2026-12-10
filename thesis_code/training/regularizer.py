@@ -33,4 +33,4 @@ class Regularizer(nn.Module):
             loss_regs.append((g_lower + g_upper).mean(dim=0))      # output shape should be scalar ()
         return torch.stack(loss_regs).sum()
 
-RegularizerLink = Annotated[Regularizer, Group("regularizers")]     # partial=False in this case, cuz it has no runtime parameters
+RegularizerLink = Annotated[Regularizer | None, Group("regularizers")]     # partial=False in this case, cuz it has no runtime parameters

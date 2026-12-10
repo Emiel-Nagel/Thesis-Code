@@ -12,7 +12,7 @@ class Connection(nn.Module):
         super().__init__()
         self.weights = DaleslawLinear(forward_matrix) if use_daleslaw else MaskedKaimingLinear(forward_matrix)
 
-    def reset(self) -> None:
+    def reset_state(self) -> None:
         self.weights.reset()
 
     def get_weights(self) -> torch.Tensor:

@@ -144,9 +144,8 @@ class MlflowConfig:
 class BaseConig:
     defaults: list[Any] = field(default_factory=lambda: [
         "_self_",
-        {"override /hydra/launcher": "submitit_slurm"},
-        {"slurm_config@hydra.launcher": None},
-        {"experiment": MISSING},                       # loads conf/experiment/<name>.yaml
+        {"scheduled": MISSING},
+        {"override /hydra/launcher": "slurm_thesis"},
     ])
     hydra: Any = field(default_factory=lambda: {
         "mode": "MULTIRUN",
@@ -156,7 +155,7 @@ class BaseConig:
             "subdir": "${hydra.job.override_dirname}/seed=${seed}",
         },
         "job": {"config": {"override_dirname": {"exclude_keys": ["seed"]}}},
-        "callbacks": {"mlflow_sweep": {"_target_": "mypkg.callbacks.MlflowSweepCallback"}},
+        "callbacks": {"mlflow_sweep": {"_target_": "thesis_code.callbacks.MlflowSweepCallback"}},
     })
     seed: int = 0
     mlflow: MlflowConfig = field(default_factory=MlflowConfig)
@@ -166,3 +165,5 @@ class Config(BaseConig):
     net: Any = MISSING
     task: Any = MISSING
     training: Any = MISSING
+
+ConfigStore.instance().store(name="config", node=Config)

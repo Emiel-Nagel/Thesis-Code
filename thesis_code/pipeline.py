@@ -11,8 +11,8 @@ from dotenv import load_dotenv
 
 from thesis_code.config_registry import expand, flatten_config, Config, out_dir
 from thesis_code.tasks import Task
-from thesis_code.networks import SRNN
-from thesis_code import networks, tasks, training     # used for expand()
+from thesis_code.networks.srnn import SRNN
+from . import registrations     # used for expand()
 
 load_dotenv()
 log = logging.getLogger(__name__)
@@ -54,4 +54,5 @@ def run(cfg: Config) -> None:
         mlflow.log_artifacts(out_dir() / ".hydra")
         mlflow.log_artifacts("thesis_code", "thesis_code")
         mlflow.log_artifacts("experiments", "experiments")
-        mlflow.log_artifacts(output_dir)
+        mlflow.log_artifacts(output_dir, "raw_outputs")
+        mlflow.log_artifacts("run_experiment.log")

@@ -1,7 +1,7 @@
 # @package _global_
 
 task:
-- type: shd
+  type: classify_SHD
   batch_size: 128
   n_timepoints: 200
 
@@ -11,18 +11,17 @@ net:
 
   layers:
     - type: standard
-      n_neurons: 1024
-
+      n_neurons: 256
       neuron_sampler: {type: exc_pv_som, p_pv: 0.25, p_som: 0.25}
       beta_sampler: {type: uniform, tau_lower: 9, tau_upper: 11}
-      neuron_model: {type: alifrleaky, threshold: 1.0, use_daleslaw: true}
+      neuron_model: {type: rleaky, threshold: 1.0, use_daleslaw: true}
 
   connections:
     - {type: standard, use_daleslaw: true}
     - {type: standard, use_daleslaw: true}
 
 training: 
-- type: standard
+  type: standard
   n_epochs: 1
   lr: 1.0e-3
 

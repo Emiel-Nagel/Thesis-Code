@@ -14,7 +14,7 @@ class Neuron(Enum):
     INHIBITORY = 4
 
 register_sampler_config = partial(register_config, "neuron_sampler", exclude=["n_neurons"])
-NeuronSampler = Annotated[Callable[[int], list[Neuron]], Group("decay_sampler")]
+NeuronSampler = Annotated[Callable[[int], list[Neuron]], Group("neuron_sampler")]
 
 @register_sampler_config("exc_pv_som")
 def sample_exc_pv_som_neurons(n_neurons: int, p_pv: float, p_som: float) -> list[Neuron]:

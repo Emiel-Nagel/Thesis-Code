@@ -16,8 +16,8 @@ class SRNN(nn.Module):
         self.out_layer = out_layer
 
     def reset(self) -> None:
-        for module in chain(self.connections + self.rec_layers + self.out_layer):
-            module.reset()
+        for module in chain(self.connections + self.rec_layers + [self.out_layer]):
+            module.reset_state()
 
     def get_weights(self) -> tuple[list[torch.Tensor], list[torch.Tensor]]:
         ws_forw = [connection.get_weights() for connection in self.connections]
@@ -44,19 +44,19 @@ class SRNN(nn.Module):
         return torch.stack(spk_outs, dim=0), torch.stack(mem_outs, dim=0), [torch.stack(spks_h, dim=0) for spks_h in hidden_spks], [torch.stack(mem_h, dim=0) for mem_h in hidden_mems]
 
     def forward_sequence(self, data: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, list[torch.Tensor], list[torch.Tensor]]:        
-        hidden_spks = []
-        hidden_mems = []
+        hidden_spks, hidden_mems = [], []
 
         x_seq = data
         for connection, layer in zip(self.connections[:-1], self.rec_layers):
-            x_seq, m_seq = layer.forward_sequence(connection(x_seq))
+            x_seq = connection(x_seq)
+            spks, mems = zip(*[layer(x_seq[step]) for step in range(x_seq.size(0))])
+            x_seq = torch.stack(spks, dim=0)
             hidden_spks.append(x_seq)
-            hidden_mems.append(m_seq)
+            hidden_mems.append(torch.stack(mems, dim=0))
             
         x_seq = self.connections[-1](x_seq)
-        spk_outs, mem_outs = self.out_layer.forward_sequence(x_seq)
-
-        return spk_outs, mem_outs, hidden_spks, hidden_mems
+        spk_outs, mem_outs = zip(*[self.out_layer(x_seq[step]) for step in range(x_seq.size(0))])
+        return torch.stack(spk_outs, dim=0), torch.stack(mem_outs, dim=0), hidden_spks, hidden_mems
 
     def apply_daleslaw(self) -> None:
         for m in self.modules():

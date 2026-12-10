@@ -29,7 +29,7 @@ class RateTracker:
         return self.ema_dn() / self.ema_dt()
 
     def track_step_speed(self, iteration: int, run_id: str):
-        mlflow.log_metric("it/s", self.update(iteration), step=iteration, run_id=run_id)
+        mlflow.log_metric("its_per_second", self.update(iteration), step=iteration, run_id=run_id)
 
 class Metrics(BaseModel):
     train_loss: float
@@ -41,8 +41,9 @@ class Metrics(BaseModel):
 
 def log_metrics(metrics: Metrics, epoch: int, run_id: str, device: torch.device) -> None:
     metrics_dict = metrics.model_dump()
-    metrics_dict["cuda_memory_peak_(GiB)"] = (torch.cuda.max_memory_allocated(device) / 2**30)
-    torch.cuda.reset_peak_memory_stats(device)
+    if device.type == "cuda":
+        metrics_dict["cuda_memory_peak_(GiB)"] = (torch.cuda.max_memory_allocated(device) / 2**30)
+        torch.cuda.reset_peak_memory_stats(device)
     mlflow.log_metrics(metrics_dict, step=epoch, synchronous=False, timestamp=get_timestamp(), run_id=run_id)
 
 def save_checkpoint(net, optimizer, epoch: int, run_id: str, name: str = "last") -> None:
