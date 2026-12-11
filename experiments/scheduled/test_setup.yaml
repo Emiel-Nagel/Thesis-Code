@@ -14,7 +14,13 @@ net:
       n_neurons: 256
       neuron_sampler: {type: exc_pv_som, p_pv: 0.25, p_som: 0.25}
       beta_sampler: {type: uniform, tau_lower: 9, tau_upper: 11}
-      neuron_model: {type: rleaky, threshold: 1.0, use_daleslaw: true}
+      neuron_model:
+        type: alifrleaky
+        beta_w: {type: sample_beta_w, tau_lower: 30, tau_upper: 300}
+        a: {type: uniform, lower: 0.0, upper: 1.0}
+        b: {type: uniform, lower: 0.0, upper: 2.0}
+        learn_a: true
+        learn_b: true
 
   connections:
     - {type: standard, use_daleslaw: true}

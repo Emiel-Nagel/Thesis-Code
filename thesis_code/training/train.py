@@ -35,16 +35,11 @@ def train_net(net: SRNN, task: Task, run_id: str, device: torch.device, lr: floa
             spk_outs, mem_outs, hidden_spks, hidden_mems = forward_fn(data)
 
             loss_val = task.compute_loss(mem_outs, targets)
-            print("Loss val pre-regularization", loss_val)
             if regularizer is not None:
                 loss_val = loss_val +  regularizer(hidden_spks)
-            print("Loss val post-regularization", loss_val)
 
             optimizer.zero_grad()
             loss_val.backward()
-
-            bad = [n for n, p in net.named_parameters() if p.grad is not None and not torch.isfinite(p.grad).all()]
-            print("non-finite grads:", bad)
 
             grads[iteration] = net.get_gradients()     # max_grad, avg_grad
 

@@ -17,7 +17,7 @@ class ClassifySHD(Task):
             batch_size=batch_size, device=device, n_timepoints=n_timepoints,
         )
         super().__init__(
-            dt=1.0 / n_timepoints,   # 1 second over 200 timepoints gives dt = 0.005 seconds        TODO: make sure all input samples are cut to 1 second
+            dt=1000.0 / n_timepoints,   # 1 second over 200 timepoints gives dt = 0.005 seconds        TODO: make sure all input samples are cut to 1 second
             batch_size=batch_size,
             n_timepoints=n_timepoints,
             device=device,
@@ -37,7 +37,7 @@ class ClassifySummedSHD(Task):
             batch_size=batch_size, device=device, n_timepoints=n_timepoints,
         )
         super().__init__(
-            dt=1.0 / n_timepoints,   # 1 second over 200 timepoints gives dt = 0.005 seconds        TODO: make sure all input samples are cut to 1 second
+            dt=1000.0 / n_timepoints,   # 1 second over 200 timepoints gives dt = 0.005 seconds        TODO: make sure all input samples are cut to 1 second
             batch_size=batch_size,
             n_timepoints=n_timepoints,
             device=device,

@@ -42,7 +42,7 @@ def run(cfg: Config) -> None:
         task: Task = instantiate(expand(cfg.task, "tasks"))(device=device)
 
         net_factory = instantiate(expand(cfg.net, "net"))
-        net: SRNN = net_factory(dt=task.dt, input_dim=task.input_dim, output_dim=task.output_dim).to(device)
+        net: SRNN = net_factory(dt=task.dt, input_dim=task.input_dim, output_dim=task.output_dim).to(device)             
 
         train_fn = instantiate(expand(cfg.training, "training"))
         net, epoch_recorder, iteration_recorder = train_fn(net=net, task=task, run_id=run_id, device=device)
