@@ -11,7 +11,17 @@ from hydra.core.config_store import ConfigStore
 from hydra.experimental.callback import Callback
 from hydra_plugins.hydra_submitit_launcher.config import SlurmQueueConf
 from pathlib import Path
+import json
 import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
+def tracking_uri() -> str:
+    uri = os.environ.get("MLFLOW_TRACKING_URI")
+    if not uri:
+        raise RuntimeError("MLFLOW_TRACKING_URI is not set (check your .env)")
+    return uri
 
 @dataclass(frozen=True)
 class Group:
@@ -108,14 +118,14 @@ def _selected(config) -> list[str]:
 
 class MlflowSweepCallback(Callback):
     def on_multirun_start(self, config, **kwargs):
-        client = MlflowClient()                       # uses MLFLOW_TRACKING_URI
+        client = MlflowClient(tracking_uri=tracking_uri())                       # uses MLFLOW_TRACKING_URI
         exp = client.get_experiment_by_name(config.mlflow.experiment)
         exp_id = exp.experiment_id if exp else client.create_experiment(config.mlflow.experiment)
         self.parents = {name: client.create_run(exp_id, run_name=name).info.run_id for name in _selected(config)}
-        os.environ["MLFLOW_PARENT_RUN_ID"] = self.parent_id   # inherited by the SLURM tasks
+        os.environ["MLFLOW_PARENT_RUN_ID"] = json.dumps(self.parents)   # inherited by the SLURM tasks
 
     def on_multirun_end(self, config, **kwargs):
-        client = MlflowClient()
+        client = MlflowClient(tracking_uri=tracking_uri())
         for run_id in self.parents.values():
             client.set_terminated(run_id, "FINISHED")
 
@@ -149,7 +159,7 @@ class BaseConig:
     ])
     hydra: Any = field(default_factory=lambda: {
         "mode": "MULTIRUN",
-        "sweeper": {"params": {"experiment": "glob(*)", "seed": "range(1,6)",}},
+        "sweeper": {"params": {"scheduled": "glob(*)", "seed": "range(1,6)"}},
         "sweep": {
             "dir": "results/${now:%Y-%m-%d_%H-%M-%S}",
             "subdir": "${hydra.job.override_dirname}/seed=${seed}",

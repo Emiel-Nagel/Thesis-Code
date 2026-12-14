@@ -5,19 +5,17 @@ from hydra_zen import instantiate
 from omegaconf import OmegaConf
 import logging
 import json
-
 import os
-from dotenv import load_dotenv
 
-from thesis_code.config_registry import expand, flatten_config, Config, out_dir
+from thesis_code.config_registry import tracking_uri, expand, flatten_config, Config, out_dir
 from thesis_code.tasks import Task
 from thesis_code.networks.srnn import SRNN
+from thesis_code.analysis_pipelines import perform_seed_analyses
 from . import registrations     # used for expand()
 
-load_dotenv()
 log = logging.getLogger(__name__)
 
-mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI"))
+mlflow.set_tracking_uri(tracking_uri())
 mlflow.config.enable_system_metrics_logging()
 mlflow.config.set_system_metrics_sampling_interval(1)
 
@@ -50,6 +48,7 @@ def run(cfg: Config) -> None:
         output_dir = out_dir() / "raw_outputs"
         epoch_recorder.save(output_dir)
         iteration_recorder.save(output_dir)
+        perform_seed_analyses(output_dir)
 
         mlflow.log_artifacts(out_dir() / ".hydra")
         mlflow.log_artifacts("thesis_code", "thesis_code")

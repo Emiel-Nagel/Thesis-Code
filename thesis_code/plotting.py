@@ -16,7 +16,7 @@ from pptx.util import Inches
 
 from . import analysis as a
 
-def plot_performance(loss_train: np.ndarray, acc_train: np.ndarray, loss_test: np.ndarray, acc_test: np.ndarray) -> None:
+def plot_performance(loss_train: np.ndarray, acc_train: np.ndarray, loss_test: np.ndarray, acc_test: np.ndarray, output_dir: Path) -> None:
     fig, ((ax_loss_train, ax_loss_test), (ax_acc_train, ax_acc_test)) = plt.subplots(nrows=2, ncols=2, facecolor='w', figsize=(18, 7), gridspec_kw={'hspace': 0.4})
     fig.suptitle(f"Training losses and accuracies per epoch")
 
@@ -46,9 +46,9 @@ def plot_performance(loss_train: np.ndarray, acc_train: np.ndarray, loss_test: n
         ax_acc.xaxis.set_major_locator(MaxNLocator(integer=True))
         ax_acc.legend()
 
-    fig.savefig("loss_acc_plots.png", format="png")
+    fig.savefig(output_dir / "loss_acc_plots.png", format="png")
 
-def plot_gradients(max_grad_rec: np.ndarray, avg_grad_rec: np.ndarray) -> None:
+def plot_gradients(max_grad_rec: np.ndarray, avg_grad_rec: np.ndarray, output_dir: Path) -> None:
     fig, (ax_max, ax_avg) = plt.subplots(nrows=1, ncols=2, facecolor='w', figsize=(18, 7))
     fig.suptitle("Training udpate gradients per iteration per trial")
 
@@ -66,7 +66,7 @@ def plot_gradients(max_grad_rec: np.ndarray, avg_grad_rec: np.ndarray) -> None:
     ax_avg.set_ylabel("Average Gradient (y)")
     ax_avg.legend()
 
-    fig.savefig("grad_plots.png", format="png")
+    fig.savefig(output_dir / "grad_plots.png", format="png")
 
 def add_bracket(ax, start, stop, label, side="left", offset=6, cap=4, label_pad=4, color="k", lw=1.2, fontsize=20):
     """Square bracket spanning pixel indices start..stop-1 (end exclusive).
@@ -93,7 +93,7 @@ def add_bracket(ax, start, stop, label, side="left", offset=6, cap=4, label_pad=
     ax.annotate(label, xy=pt((low + high) / 2), xycoords=T(offset + label_pad),
                 ha=ha, va=va, rotation=rot, fontsize=fontsize, annotation_clip=False)
 
-def plot_weight_matrices(weights: np.ndarray, neuron_ranges: dict[str, tuple[int, int]] | None, add_ranges_to_side: bool, name: str) -> None:
+def plot_weight_matrices(weights: np.ndarray, neuron_ranges: dict[str, tuple[int, int]] | None, add_ranges_to_side: bool, name: str, output_dir: Path) -> None:
     matrices = [np.asarray(w) for w in weights]
     n_epochs = len(matrices)
     vmax = max(np.abs(m).max() for m in matrices)
@@ -117,7 +117,7 @@ def plot_weight_matrices(weights: np.ndarray, neuron_ranges: dict[str, tuple[int
 
     fig.suptitle(f"Plots of weight-updating of {name} per training epoch")
     fig.colorbar(im, ax=axes, shrink=0.8)  # single colorbar for all axes
-    fig.savefig(fname=name, dpi='figure')
+    fig.savefig(fname=output_dir / name, dpi='figure')
 
 class InteractiveSpikePlot:
     def __init__(self, layer_spikes: dict[str, np.ndarray], target_labels: list[str], neuron_ranges: dict[str, tuple[int, int]] = None, epoch_i_start: int = 0) -> None:

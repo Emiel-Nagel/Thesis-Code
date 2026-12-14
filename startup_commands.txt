@@ -23,6 +23,8 @@ python run_experiments.py mlflow.experiment=test_setup
 
 # for the laptop
 python run_experiments.py hydra/launcher=basic mlflow.experiment=test_setup
+python run_experiments.py hydra/launcher=basic scheduled=test_setup mlflow.experiment=test_setup
+python run_experiments.py hydra/launcher=basic hydra.sweeper.params.scheduled=test_setup mlflow.experiment=test_setup
 
 # for simple test
 python run_experiments.py hydra/launcher=basic hydra.mode=RUN scheduled=test_setup seed=1 mlflow.experiment=test_setup

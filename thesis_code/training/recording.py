@@ -1,5 +1,7 @@
 import torch
 import numpy as np
+import pandas as pd
+import xarray as xr
 from pathlib import Path
 from collections import defaultdict
 from typing import Any, Iterator
@@ -55,3 +57,9 @@ def load_recordings(path: Path) -> dict[str, np.ndarray]:
     """Read everything back into memory as ``{name: np.ndarray}`` with the original dtypes."""
     with open_recordings(path) as ds:
         return {name: ds[name].values for name in ds.data_vars}
+
+def load_seeds(run_dir: Path, leading_dim: str = "epoch") -> xr.Dataset:
+    paths = sorted(run_dir.glob(f"seed=*/data_{leading_dim}.zarr"))
+    seeds = [int(p.parent.name.split("=")[1]) for p in paths]
+    dsets = [open_recordings(p) for p in paths]      # chunks=None: plain numpy, no dask needed
+    return xr.concat(dsets, dim=pd.Index(seeds, name="seed"))
