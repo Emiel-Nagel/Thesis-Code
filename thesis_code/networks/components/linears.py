@@ -15,8 +15,8 @@ class MaskedLinear(nn.Module):
     def reset(self) -> None:
         self._masked_weight = None
 
-    def get_weights(self) -> torch.Tensor:
-        return self.linear.weight.clone().detach()
+    def get_weights(self) -> tuple[torch.Tensor, torch.Tensor]:
+        return self.linear.weight.clone().detach(), self.con_matrix_t
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         if self._masked_weight is None:

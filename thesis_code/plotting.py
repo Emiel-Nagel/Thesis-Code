@@ -327,12 +327,12 @@ def beta_to_tau(beta: np.ndarray, dt: float) -> np.ndarray:
     """
     return -dt / np.log(beta)
 
-def plot_decays(beta: np.ndarray, dt: float, neuron_ranges: dict[str, tuple[int, int]] = None) -> None:
-    taus = np.maximum(beta_to_tau(beta, dt) / dt, 0)
+def plot_decays(beta: np.ndarray, dt: float, output_dir: Path, neuron_ranges: dict[str, tuple[int, int]] = None) -> None:
+    taus = np.maximum(beta_to_tau(beta, dt), 0)
     per_neuron_averages = np.array([
         np.mean(taus[start: end]) for start, end in neuron_ranges.values()
     ])
-    x_axis = np.arange(len(beta))
+    x_axis = np.arange(taus.size)
     fig = plt.figure(facecolor="w", figsize=(16, 8))
     ax = fig.add_subplot(111)
     ax.bar(x_axis, taus)
@@ -348,4 +348,4 @@ def plot_decays(beta: np.ndarray, dt: float, neuron_ranges: dict[str, tuple[int,
     ax.set_ylabel("Tau Decay (ms)")
     ax.set_title("Plot of learned decays by network")
     ax.legend()
-    plt.show(block=True)
+    fig.savefig(output_dir / "decays_histogram.png", format="png")

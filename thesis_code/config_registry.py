@@ -115,7 +115,6 @@ def _selected(config) -> list[str]:
     given = next((o.split("=", 1)[1] for o in config.hydra.overrides.task if o.startswith("scheduled=")), "glob(*)")
     return options if given.startswith("glob") else given.split(",")       # only glob(*) and explicit names
 
-
 class MlflowSweepCallback(Callback):
     def on_multirun_start(self, config, **kwargs):
         client = MlflowClient(tracking_uri=tracking_uri())                       # uses MLFLOW_TRACKING_URI
@@ -126,6 +125,15 @@ class MlflowSweepCallback(Callback):
 
     def on_multirun_end(self, config, **kwargs):
         client = MlflowClient(tracking_uri=tracking_uri())
+        from .analysis_pipelines import perform_run_analyses
+
+        sweep_dir = Path(config.hydra.sweep.dir)
+        for run_dir in sorted({p.parent for p in sweep_dir.glob("*/seed=*")}):   # one folder per scheduled file
+            name = next(part.split("=", 1)[1] for part in run_dir.name.split(",") if part.startswith("scheduled="))
+            plots_dir = run_dir / "plots"
+            perform_run_analyses(run_dir, plots_dir)
+            client.log_artifacts(self.parents[name], str(plots_dir), artifact_path="plots")
+        
         for run_id in self.parents.values():
             client.set_terminated(run_id, "FINISHED")
 

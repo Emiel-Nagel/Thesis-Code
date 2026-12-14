@@ -57,15 +57,23 @@ def get_neuron_ranges(neurons: list[Neuron] | np.ndarray, neuron_map: dict[str, 
     )
     return {k: build_range(v) for k, v in neuron_map.items()}
 
-def save_neurons(output_dir: Path, neurons: list[Neuron]) -> None:
+def neurons_to_array_mapping(neurons: list[Neuron], layer_i: int) -> dict[str, np.ndarray]:
+    neurons_array = np.array([n.value for n in neurons], dtype=np.int8),
+    neuron_map = json.dumps({member.name: member.value for member in set(neurons)})
+    # neuron_map = np.array(neuron_map, dtype='<U36')
+    return {f"neurons_{layer_i}": neurons_array, f"neuron_map_{layer_i}": neuron_map}
+
+def save_neurons(neurons_dir: Path, neurons: list[Neuron], layer_i: int) -> None:
+    file_path = neurons_dir / f"neurons_layer_{layer_i}.npz"
+    file_path.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(
-        output_dir / "neurons.npz",
+        file_path,
         neurons=np.array([n.value for n in neurons], dtype=np.int8),
         neuron_map=json.dumps({member.name: member.value for member in set(neurons)})
     )
 
-def load_neurons(work_dir: Path) -> tuple[np.ndarray, dict[str, int], dict[str, tuple[int, int]]]:
-    data = np.load(work_dir / "neurons.npz")
+def load_neurons(neurons_dir: Path, layer_i: int) -> tuple[np.ndarray, dict[str, int], dict[str, tuple[int, int]]]:
+    data = np.load(neurons_dir / f"neurons_layer_{layer_i}.npz")
     neurons = data["neurons"]
     neuron_map = json.loads(str(data["neuron_map"]))
     neuron_ranges = get_neuron_ranges(neurons, neuron_map)

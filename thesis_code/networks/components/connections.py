@@ -15,7 +15,7 @@ class Connection(nn.Module):
     def reset_state(self) -> None:
         self.weights.reset()
 
-    def get_weights(self) -> torch.Tensor:
+    def get_weights(self) -> tuple[torch.Tensor, torch.Tensor]:
         return self.weights.get_weights()
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:

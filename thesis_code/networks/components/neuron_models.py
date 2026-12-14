@@ -32,8 +32,11 @@ class MaskedRecurrentMixin:
         self.recurrent.reset()
         self._state = self.reset_mem()
 
-    def get_weights(self) -> torch.Tensor:
+    def get_weights(self) -> tuple[torch.Tensor, torch.Tensor]:
         return self.recurrent.get_weights()
+
+    def get_decays(self) -> torch.Tensor:
+        return self.beta.clone().detach()
 
     def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         self._state = super().forward(x, *self._state)

@@ -6,6 +6,7 @@ from omegaconf import OmegaConf
 import logging
 import json
 import os
+import traceback
 
 from thesis_code.config_registry import tracking_uri, expand, flatten_config, Config, out_dir
 from thesis_code.tasks import Task
@@ -36,22 +37,27 @@ def run(cfg: Config) -> None:
     with mlflow.start_run(experiment_id=experiment.experiment_id, run_name=f"seed_{cfg.seed}", nested=True, parent_run_id=parents.get(choice)) as run:
         mlflow.log_params(flatten_config(OmegaConf.to_container(cfg, resolve=True)))
         run_id = run.info.run_id
+        output_dir = out_dir() / "raw_outputs"
+        plots_dir = out_dir() / "plots"
 
         task: Task = instantiate(expand(cfg.task, "tasks"))(device=device)
 
         net_factory = instantiate(expand(cfg.net, "net"))
-        net: SRNN = net_factory(dt=task.dt, input_dim=task.input_dim, output_dim=task.output_dim).to(device)             
+        net: SRNN = net_factory(dt=task.dt, output_dir=output_dir, input_dim=task.input_dim, output_dim=task.output_dim).to(device)             
 
         train_fn = instantiate(expand(cfg.training, "training"))
         net, epoch_recorder, iteration_recorder = train_fn(net=net, task=task, run_id=run_id, device=device)
 
-        output_dir = out_dir() / "raw_outputs"
         epoch_recorder.save(output_dir)
         iteration_recorder.save(output_dir)
-        perform_seed_analyses(output_dir)
+        try:
+            perform_seed_analyses(output_dir, plots_dir, task.dt)
+        except Exception as e:
+            log.error(f"{e}: {traceback.format_exc()}")
 
         mlflow.log_artifacts(out_dir() / ".hydra")
         mlflow.log_artifacts("thesis_code", "thesis_code")
         mlflow.log_artifacts("experiments", "experiments")
         mlflow.log_artifacts(output_dir, "raw_outputs")
+        mlflow.log_artifacts(plots_dir, "plots")
         mlflow.log_artifacts("run_experiment.log")

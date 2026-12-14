@@ -19,10 +19,13 @@ class SRNN(nn.Module):
         for module in chain(self.connections + self.rec_layers + [self.out_layer]):
             module.reset_state()
 
-    def get_weights(self) -> tuple[list[torch.Tensor], list[torch.Tensor]]:
+    def get_weights(self) -> tuple[list[tuple[torch.Tensor, torch.Tensor]], list[tuple[torch.Tensor, torch.Tensor]]]:
         ws_forw = [connection.get_weights() for connection in self.connections]
         ws_rec = [layer.get_weights() for layer in self.rec_layers]
         return ws_forw, ws_rec
+
+    def get_decays(self) -> list[torch.Tensor]:
+        return [layer.get_decays() for layer in self.rec_layers]
 
     def forward(self, data: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, list[torch.Tensor], list[torch.Tensor]]:
         spk_outs, mem_outs = [], []
