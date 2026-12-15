@@ -11,6 +11,7 @@ import os
 import shutil
 from pathlib import Path
 from typing import Any, Mapping, Sequence
+import time
 
 import numpy as np
 import xarray as xr
@@ -38,6 +39,16 @@ def stack_ragged(arrays: Sequence[np.ndarray], pad_value: float = 0) -> tuple[np
     for i, a in enumerate(arrays):
         padded[i, : a.shape[0]] = a
     return padded, lengths
+
+def _replace_dir(src: Path, dst: Path, tries: int = 8) -> None:
+    for i in range(tries):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            time.sleep(0.25 * 2**i)                # 0.25 s, 0.5 s, 1 s, ... (~1 min in total)
+    shutil.copytree(src, dst)                      # last resort: copying reads files, it doesn't need exclusive access
+    shutil.rmtree(src, ignore_errors=True)
 
 def save_recordings(
     path: str | os.PathLike,
@@ -99,7 +110,7 @@ def save_recordings(
                consolidated=not _ZARR_V3)  # consolidated metadata is not part of the v3 spec
     if path.exists():
         shutil.rmtree(path)
-    os.replace(tmp, path)
+    _replace_dir(tmp, path)
 
 def open_recordings(path: Path, chunks: Any = None) -> xr.Dataset:
     """Open a store lazily as an ``xr.Dataset`` (nothing is read until you index / compute).

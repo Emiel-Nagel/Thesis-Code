@@ -13,6 +13,8 @@ from hydra_plugins.hydra_submitit_launcher.config import SlurmQueueConf
 from pathlib import Path
 import json
 import os
+import logging, traceback, signal
+from contextlib import contextmanager
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -115,27 +117,52 @@ def _selected(config) -> list[str]:
     given = next((o.split("=", 1)[1] for o in config.hydra.overrides.task if o.startswith("scheduled=")), "glob(*)")
     return options if given.startswith("glob") else given.split(",")       # only glob(*) and explicit names
 
+@contextmanager
+def log_handler(path: Path, level: int = logging.INFO):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fh = logging.FileHandler(path, encoding="utf-8")
+    fh.setFormatter(logging.Formatter("[%(asctime)s][%(name)s][%(levelname)s] - %(message)s"))
+    root = logging.getLogger()
+    old_level = root.level
+
+    root.addHandler(fh)
+    root.setLevel(min(level, old_level) if old_level else level)   # never make the root less verbose than it was
+    
+    try:
+        yield fh
+
+    finally:
+        root.removeHandler(fh)
+        fh.close()
+        root.setLevel(old_level)
+
 class MlflowSweepCallback(Callback):
     def on_multirun_start(self, config, **kwargs):
         client = MlflowClient(tracking_uri=tracking_uri())                       # uses MLFLOW_TRACKING_URI
         exp = client.get_experiment_by_name(config.mlflow.experiment)
         exp_id = exp.experiment_id if exp else client.create_experiment(config.mlflow.experiment)
         self.parents = {name: client.create_run(exp_id, run_name=name).info.run_id for name in _selected(config)}
-        os.environ["MLFLOW_PARENT_RUN_ID"] = json.dumps(self.parents)   # inherited by the SLURM tasks
+        os.environ["MLFLOW_PARENT_RUN_IDS"] = json.dumps(self.parents)   # inherited by the SLURM tasks
 
     def on_multirun_end(self, config, **kwargs):
-        client = MlflowClient(tracking_uri=tracking_uri())
-        from .analysis_pipelines import perform_run_analyses
-
         sweep_dir = Path(config.hydra.sweep.dir)
-        for run_dir in sorted({p.parent for p in sweep_dir.glob("*/seed=*")}):   # one folder per scheduled file
-            name = next(part.split("=", 1)[1] for part in run_dir.name.split(",") if part.startswith("scheduled="))
-            plots_dir = run_dir / "plots"
-            perform_run_analyses(run_dir, plots_dir)
-            client.log_artifacts(self.parents[name], str(plots_dir), artifact_path="plots")
-        
-        for run_id in self.parents.values():
-            client.set_terminated(run_id, "FINISHED")
+        with log_handler(path=sweep_dir / "sweep.log"):
+            try:
+                from .analysis_pipelines import perform_run_analyses
+                client = MlflowClient(tracking_uri=tracking_uri())
+                for run_dir in sorted({p.parent for p in sweep_dir.glob("*/seed=*")}):
+                    name = next(part.split("=", 1)[1] for part in run_dir.name.split(",") if part.startswith("scheduled="))
+                    log.info("Analysing %s", run_dir)
+                    plots_dir = run_dir / "plots"
+                    perform_run_analyses(run_dir, plots_dir, log)
+                    client.log_artifacts(self.parents[name], str(plots_dir), artifact_path="plots")
+            except Exception:
+                log.exception("Sweep analysis failed")
+            finally:
+                client = MlflowClient(tracking_uri=tracking_uri())
+                for run_id in self.parents.values():
+                    client.set_terminated(run_id, "FINISHED")
+                client.log_artifact(self.parents[name], sweep_dir / "sweep.log")
 
 ConfigStore.instance().store(
     group="hydra/launcher",
@@ -173,7 +200,7 @@ class BaseConig:
             "subdir": "${hydra.job.override_dirname}/seed=${seed}",
         },
         "job": {"config": {"override_dirname": {"exclude_keys": ["seed"]}}},
-        "callbacks": {"mlflow_sweep": {"_target_": "thesis_code.callbacks.MlflowSweepCallback"}},
+        "callbacks": {"mlflow_sweep": {"_target_": "thesis_code.config_registry.MlflowSweepCallback"}},
     })
     seed: int = 0
     mlflow: MlflowConfig = field(default_factory=MlflowConfig)
@@ -185,3 +212,11 @@ class Config(BaseConig):
     training: Any = MISSING
 
 ConfigStore.instance().store(name="config", node=Config)
+
+log = logging.getLogger(__name__)
+logging.captureWarnings(True)
+
+def _on_term(signum, frame):
+    log.error("Received %s (SLURM timeout or cancel?)", signal.Signals(signum).name)
+    raise SystemExit(1)                    # goes through the except block above
+signal.signal(signal.SIGTERM, _on_term)

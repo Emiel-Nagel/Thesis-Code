@@ -60,6 +60,6 @@ def load_recordings(path: Path, leading_dim: str = "epochs") -> dict[str, np.nda
 
 def load_seeds(run_dir: Path, leading_dim: str = "epochs") -> xr.Dataset:
     paths = sorted(run_dir.glob(f"seed=*/raw_outputs/data_{leading_dim}.zarr"))
-    seeds = [int(p.parent.name.split("=")[1]) for p in paths]
+    seeds = [int(next(part.split("=")[1] for part in p.parts if part.startswith("seed="))) for p in paths]
     dsets = [open_recordings(p) for p in paths]      # chunks=None: plain numpy, no dask needed
     return xr.concat(dsets, dim=pd.Index(seeds, name="seed"))

@@ -34,10 +34,12 @@ def perform_seed_analyses(output_dir: Path, plots_dir: Path, dt: float) -> None:
     beta = recordings_epoch[f"decays_{layer_i}"].reshape(-1)
     plot_decays(np.clip(beta, 0.0, 1.0), dt, plots_dir, neuron_ranges)
 
-def perform_run_analyses(sweep_dir: Path, plots_dir: Path) -> None:
+def perform_run_analyses(sweep_dir: Path, plots_dir: Path, log) -> None:
     plots_dir.mkdir(exist_ok=True)
     recordings_epoch = load_seeds(sweep_dir, leading_dim="epochs")
     recordings_iters = load_seeds(sweep_dir, leading_dim="iterations")
+
+    log.info(f"Shape of train losses: {recordings_epoch["loss_train"]}")
 
     plot_performance(
         loss_train=recordings_epoch["loss_train"],
