@@ -39,8 +39,6 @@ def perform_run_analyses(sweep_dir: Path, plots_dir: Path, log) -> None:
     recordings_epoch = load_seeds(sweep_dir, leading_dim="epochs")
     recordings_iters = load_seeds(sweep_dir, leading_dim="iterations")
 
-    log.info(f"Shape of train losses: {recordings_epoch["loss_train"]}")
-
     plot_performance(
         loss_train=recordings_epoch["loss_train"],
         acc_train=recordings_epoch["acc_train"],
@@ -48,6 +46,8 @@ def perform_run_analyses(sweep_dir: Path, plots_dir: Path, log) -> None:
         acc_test=recordings_epoch["acc_test"],
         output_dir=plots_dir,
     )
+
+    log.info(f"Shape of max gradients: {recordings_epoch["max_grad"].shape}")
 
     plot_gradients(
         max_grad_rec=recordings_iters["max_grad"], 
