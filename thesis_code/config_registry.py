@@ -139,7 +139,12 @@ def log_handler(path: Path, level: int = logging.INFO):
         root.setLevel(old_level)
 
 def log_optuna(client: MlflowClient, parent_id: str, sweep_dir: Path, study_name: str, storage: str) -> None:
-    client.log_artifact(parent_id, str(sweep_dir / "optimization_results.yaml"), artifact_path="optuna")
+    results = sweep_dir / "optimization_results.yaml"
+    if not results.exists():
+        log.warning("No optimization_results.yaml in %s: the study did not finish", sweep_dir)
+        return
+    
+    client.log_artifact(parent_id, str(results), artifact_path="optuna")
     study = optuna.load_study(study_name=study_name, storage=storage)
     client.log_metric(parent_id, "best_value", study.best_value)
     client.log_metric(parent_id, study.best_params, "optuna/best_params.json")
