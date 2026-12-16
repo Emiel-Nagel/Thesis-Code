@@ -47,10 +47,10 @@ def run(cfg: Config) -> None:
             net: SRNN = net_factory(dt=task.dt, output_dir=output_dir, input_dim=task.input_dim, output_dim=task.output_dim).to(device)             
 
             train_fn = instantiate(expand(cfg.training, "training"))
-            net, epoch_recorder, iteration_recorder = train_fn(net=net, task=task, run_id=run_id, device=device)
+            net, epoch_recorder = train_fn(net=net, task=task, run_id=run_id, device=device)
 
-            epoch_recorder.save(output_dir)
-            iteration_recorder.save(output_dir)
+            epoch_recorder.save(output_dir, dims={"max_grad": ("iteration",), "avg_grad": ("iteration",)})
+            # iteration_recorder.save(output_dir, dims={"max_grad": ("iteration",), "avg_grad": ("iteration",)})
             perform_seed_analyses(output_dir, plots_dir, task.dt)
 
             mlflow.log_artifacts(out_dir() / ".hydra")

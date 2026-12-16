@@ -43,12 +43,12 @@ class Recorder:
                 value = _Pending(value) if value.is_cuda else value.detach().clone().numpy()
             self.recordings[key].append(value)
 
-    def save(self, dir: Path) -> None:
+    def save(self, dir: Path, dims: dict[str, tuple[str]]) -> None:
         def _format_data(data: _Pending | Any) -> np.ndarray:
-            return np.stack([data.result() if isinstance(d, _Pending) else np.asarray(d) for d in data])
+            return np.stack([d.result() if isinstance(d, _Pending) else np.asarray(d) for d in data])
 
         np_recordings = {key: _format_data(values) for key, values in self.recordings.items()}
-        save_recordings(dir / f"data_{self.leading_dim}s.zarr", np_recordings, leading_dim=self.leading_dim)
+        save_recordings(dir / f"data_{self.leading_dim}s.zarr", np_recordings, dims, leading_dim=self.leading_dim)
 
     def clear(self) -> None:
         self.recordings = defaultdict(list)

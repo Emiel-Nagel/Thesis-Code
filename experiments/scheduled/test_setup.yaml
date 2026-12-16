@@ -28,7 +28,7 @@ net:
 
 training: 
   type: standard
-  n_epochs: 2
+  n_epochs: 200
   lr: 1.0e-3
 
   separate_timesteps: false
