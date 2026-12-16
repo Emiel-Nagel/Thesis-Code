@@ -28,3 +28,6 @@ python run_experiments.py hydra/launcher=basic hydra.sweeper.params.scheduled=te
 
 # for simple test
 python run_experiments.py hydra/launcher=basic hydra.mode=RUN scheduled=test_setup seed=1 mlflow.experiment=test_setup
+
+# for running optuna
+python run_experiments.py hydra/sweeper=optuna_thesis scheduled=test_setup seed=0 mlflow.experiment=optuna_shd 'hydra.sweep.subdir=trial_${hydra.job.num}'

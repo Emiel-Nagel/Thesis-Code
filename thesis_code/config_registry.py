@@ -10,6 +10,8 @@ from hydra.core.global_hydra import GlobalHydra
 from hydra.core.config_store import ConfigStore
 from hydra.experimental.callback import Callback
 from hydra_plugins.hydra_submitit_launcher.config import SlurmQueueConf
+import optuna
+from optuna.visualization import plot_optimization_history, plot_param_importances
 from pathlib import Path
 import json
 import os
@@ -136,6 +138,14 @@ def log_handler(path: Path, level: int = logging.INFO):
         fh.close()
         root.setLevel(old_level)
 
+def log_optuna(client: MlflowClient, parent_id: str, sweep_dir: Path, study_name: str, storage: str) -> None:
+    client.log_artifact(parent_id, str(sweep_dir / "optimization_results.yaml"), artifact_path="optuna")
+    study = optuna.load_study(study_name=study_name, storage=storage)
+    client.log_metric(parent_id, "best_value", study.best_value)
+    client.log_metric(parent_id, study.best_params, "optuna/best_params.json")
+    for name, fn in {"history": plot_optimization_history, "importance": plot_param_importances}.items():
+        client.log_figure(parent_id, fn(study), f"optuna_{name}.html")
+
 class MlflowSweepCallback(Callback):
     def on_multirun_start(self, config, **kwargs):
         client = MlflowClient(tracking_uri=tracking_uri())                       # uses MLFLOW_TRACKING_URI
@@ -146,20 +156,26 @@ class MlflowSweepCallback(Callback):
 
     def on_multirun_end(self, config, **kwargs):
         sweep_dir = Path(config.hydra.sweep.dir)
+        client = MlflowClient(tracking_uri=tracking_uri())
+        sweeper = config.hydra.sweeper
         with log_handler(path=sweep_dir / "sweep.log"):
             try:
-                from .analysis_pipelines import perform_run_analyses
-                client = MlflowClient(tracking_uri=tracking_uri())
-                for run_dir in sorted({p.parent for p in sweep_dir.glob("*/seed=*")}):
-                    name = next(part.split("=", 1)[1] for part in run_dir.name.split(",") if part.startswith("scheduled="))
-                    log.info("Analysing %s", run_dir)
-                    plots_dir = run_dir / "plots"
-                    perform_run_analyses(run_dir, plots_dir, log)
-                    client.log_artifacts(self.parents[name], str(plots_dir), artifact_path="plots")
+                if "study_name" in sweeper:
+                    parent_id = next(iter(self.parents.values()))
+                    log_optuna(client, parent_id, sweep_dir, sweeper.study_name, sweeper.storage)
+
+                else:
+                    from .analysis_pipelines import perform_run_analyses
+                    for run_dir in sorted({p.parent for p in sweep_dir.glob("*/seed=*")}):
+                        name = next(part.split("=", 1)[1] for part in run_dir.name.split(",") if part.startswith("scheduled="))
+                        log.info("Analysing %s", run_dir)
+                        plots_dir = run_dir / "plots"
+                        perform_run_analyses(run_dir, plots_dir, log)
+                        client.log_artifacts(self.parents[name], str(plots_dir), artifact_path="plots")
+                        
             except Exception:
                 log.exception("Sweep analysis failed")
             finally:
-                client = MlflowClient(tracking_uri=tracking_uri())
                 for run_id in self.parents.values():
                     client.set_terminated(run_id, "FINISHED")
                 client.log_artifact(self.parents[name], sweep_dir / "sweep.log")
@@ -191,10 +207,10 @@ class BaseConig:
         "_self_",
         {"scheduled": MISSING},
         {"override /hydra/launcher": "slurm_thesis"},
+        {"override /hydra/sweeper": "seeds"},
     ])
     hydra: Any = field(default_factory=lambda: {
         "mode": "MULTIRUN",
-        "sweeper": {"params": {"scheduled": "glob(*)", "seed": "range(1,6)"}},
         "sweep": {
             "dir": "results/${now:%Y-%m-%d_%H-%M-%S}",
             "subdir": "${hydra.job.override_dirname}/seed=${seed}",

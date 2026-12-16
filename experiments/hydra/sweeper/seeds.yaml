@@ -1,0 +1,5 @@
+defaults:
+  - basic
+params:
+  scheduled: glob(*)
+  seed: range(1,6)
