@@ -1,4 +1,11 @@
-# optimize.py   usage: python optimize.py 20
+"""
+run with:
+python optimize.py experiments/optuna/shd_alif.yaml --timeout 7200
+JOB=$(sbatch --parsable --array=1-4 --gres=gpu:1 --wrap "python optimize.py experiments/optuna/shd_alif.yaml")
+sbatch --dependency=afterany:$JOB --wrap "python optimize.py experiments/optuna/shd_alif.yaml --log_study"
+optuna-dashboard results/optuna/journal.log
+"""
+
 import optuna
 from optuna.storages.journal import JournalFileBackend
 import optuna.visualization as vis
@@ -118,9 +125,3 @@ if __name__ == "__main__":
 
         if args.log_study or not on_slurm():
             log_study(client, cfg)
-
-    # run with:
-    # python optimize.py experiments/optuna/shd_alif.yaml --timeout 7200
-    # JOB=$(sbatch --parsable --array=1-4 --gres=gpu:1 --wrap "python optimize.py experiments/optuna/shd_alif.yaml")
-    # sbatch --dependency=afterany:$JOB --wrap "python optimize.py experiments/optuna/shd_alif.yaml --log_study"
-    # optuna-dashboard results/optuna/journal.log

@@ -30,11 +30,5 @@ python run_experiments.py hydra/launcher=basic hydra.sweeper.params.scheduled=te
 python run_experiments.py hydra/launcher=basic hydra.mode=RUN scheduled=test_setup seed=1 mlflow.experiment=test_setup
 
 # for running optuna
-python run_experiments.py hydra/sweeper=optuna_thesis scheduled=test_setup seed=0 mlflow.experiment=optuna_shd 'hydra.sweep.subdir=trial_${hydra.job.num}'
-
-
-python run_experiments.py hydra/sweeper=optuna_thesis scheduled=test_setup seed=0 mlflow.experiment=optuna_shd 'hydra.sweep.subdir=trial_${hydra.job.num}' hydra.sweeper.storage=null
-
-
-
-pip install "sqlalchemy>=2.0,<2.1"
+python optimize.py experiments/optuna/shd_alif.yaml --timeout 7200
+optuna-dashboard results/optuna/journal.log
