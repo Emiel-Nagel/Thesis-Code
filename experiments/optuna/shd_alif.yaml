@@ -1,0 +1,20 @@
+# experiments/optuna/shd_alif.yaml
+study_name: shd_alif
+storage: results/optuna/journal.log
+direction: maximize
+sampler_seed: 0
+n_trials: 10
+base_overrides:                 # fixed for every trial
+  - scheduled=test_setup
+  - seed=0
+  - mlflow.experiment=optuna_shd
+space:
+  training.lr:                                 {type: float, low: 1e-4, high: 1e-2, log: true}
+  net.layers.0.neuron_model.beta_w.tau_lower:  {type: float, low: 10,   high: 60}
+  net.layers.0.neuron_model.beta_w.tau_upper:  {type: float, low: 100,  high: 400}
+  net.layers.0.neuron_model.a.lower:           {type: float, low: 0.01, high: 0.1}
+  net.layers.0.neuron_model.a.upper:           {type: float, low: 0.1,  high: 1.0}
+  net.layers.0.neuron_model.b.lower:           {type: float, low: 0.01, high: 0.5}
+  net.layers.0.neuron_model.b.upper:           {type: float, low: 0.5,  high: 4.0}
+  net.layers.0.neuron_sampler.p_pv:            {type: float, low: 0.05, high: 0.45}
+  net.layers.0.neuron_sampler.p_som:           {type: float, low: 0.05, high: 0.45}
