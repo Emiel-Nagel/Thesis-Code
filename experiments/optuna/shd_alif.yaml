@@ -1,13 +1,17 @@
 # experiments/optuna/shd_alif.yaml
 study_name: shd_alif
+mlflow_experiment: optuna_shd
+scheduled: test_setup
+
 storage: results/optuna/journal.log
 direction: maximize
 sampler_seed: 0
 n_trials: 10
 base_overrides:                 # fixed for every trial
-  - scheduled=test_setup
+  - scheduled=${scheduled}
   - seed=0
-  - mlflow.experiment=optuna_shd
+  - mlflow.experiment=${mlflow_experiment}
+
 space:
   training.lr:                                 {type: float, low: 1e-4, high: 1e-2, log: true}
   net.layers.0.neuron_model.beta_w.tau_lower:  {type: float, low: 10,   high: 60}

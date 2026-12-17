@@ -8,8 +8,13 @@ import json, subprocess, sys
 from pathlib import Path
 from typing import Any, Callable
 import argparse
+import os
+from datetime import datetime
 
-from thesis_code.config_registry import MlflowClient, tracking_uri
+from thesis_code.config_registry import MlflowClient, tracking_uri, log, log_handler
+
+def on_slurm() -> bool:
+    return "SLURM_JOB_ID" in os.environ
 
 def make_storage(spec: str) -> str | optuna.storages.JournalStorage:
     if spec.startswith(("sqlite:", "postgresql:", "mysql:")):
@@ -17,9 +22,8 @@ def make_storage(spec: str) -> str | optuna.storages.JournalStorage:
     Path(spec).parent.mkdir(parents=True, exist_ok=True)
     return optuna.storages.JournalStorage(JournalFileBackend(spec))
 
-def get_parent_id(study: optuna.study.Study, cfg: DictConfig) -> str:
+def get_parent_run_id(client: MlflowClient, study: optuna.study.Study, cfg: DictConfig) -> str:
     def create_parent_run() -> str:
-        client = MlflowClient(tracking_uri())
         exp = client.get_experiment_by_name(cfg.mlflow_experiment)
         exp_id = exp.experiment_id if exp else client.create_experiment(cfg.mlflow_experiment)
         parent_id = client.create_run(exp_id, run_name=cfg.study_name).info.run_id
@@ -28,26 +32,37 @@ def get_parent_id(study: optuna.study.Study, cfg: DictConfig) -> str:
 
     return study.user_attrs.get("mlflow_parent_run_id") or create_parent_run()
 
-def log_study(cfg: DictConfig) -> None:
+def log_study(client: MlflowClient, cfg: DictConfig) -> None:
     study = optuna.load_study(study_name=cfg.study_name, storage=make_storage(cfg.storage))
-    pid = study.user_attrs["mlflow_parent_run_id"]
-    client = MlflowClient(tracking_uri())
+    parent_id = study.user_attrs["mlflow_parent_run_id"]
+    status = "FAILED"
 
-    client.log_metric(pid, "best_value", study.best_value)
-    for k, v in study.best_params.items():
-        client.log_param(pid, f"best.{k}", v)
+    try:
+        done = [t for t in study.trials if t.state == optuna.trial.TrialState.COMPLETE]
+        if not done:
+            log.warning("no completed trials, nothing to log")
+            client.set_terminated(parent_id, status)
+            return
 
-    with tempfile.TemporaryDirectory() as tmp:
-        tmp = Path(tmp)
-        study.trials_dataframe().to_csv(tmp / "trials.csv", index=False)
-        figs = {"history": vis.plot_optimization_history, "importance": vis.plot_param_importances, "parallel": vis.plot_parallel_coordinate}
-        for name, plot in figs.items():
-            try:
-                plot(study).write_html(tmp / f"{name}.html")
-            except Exception as e:           # importances need >= 2 finished trials
-                print(f"skipping {name}: {e}")
-                
-        client.log_artifacts(pid, str(tmp), artifact_path="optuna")
+        client.log_metric(parent_id, "best_value", study.best_value)
+        for k, v in study.best_params.items():
+            client.log_param(parent_id, f"best.{k}", v)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            study.trials_dataframe().to_csv(tmp / "trials.csv", index=False)
+            figs = {"history": vis.plot_optimization_history, "importance": vis.plot_param_importances, "parallel": vis.plot_parallel_coordinate}
+            for name, plot in figs.items():
+                try:
+                    plot(study).write_html(tmp / f"{name}.html")
+                except Exception as e:           # importances need >= 2 finished trials
+                    log.warning(f"skipping {name}: {e}")
+
+            client.log_artifacts(parent_id, str(tmp), artifact_path="optuna")
+
+        status = "FINISHED"
+    finally:
+        client.set_terminated(parent_id, status)
 
 def suggest_parameter(trial: optuna.trial.Trial, path: Path, spec: DictConfig) -> Any:
     match spec.type:
@@ -59,14 +74,17 @@ def suggest_parameter(trial: optuna.trial.Trial, path: Path, spec: DictConfig) -
             return trial.suggest_categorical(path, list(spec.choices))
     raise ValueError(f"unknown type {spec.type}")
 
-def make_objective(cfg: DictConfig) -> Callable:
+def make_objective(cfg: DictConfig, parent_id: str) -> Callable:
+    env = {**os.environ, "MLFLOW_PARENT_RUN_IDS": json.dumps({cfg.scheduled: parent_id})}
+
     def objective(trial: optuna.trial.Trial) -> Any:
-        out = Path("results/optuna") / cfg.study_name / f"trial_{trial.number}"
+        out = Path("results/optuna") / str(cfg.study_name) / f"trial_{trial.number}"
+        result = out / "result.json"
+        result.unlink(missing_ok=True)      # never read a stale result from an old folder
         overrides = [f"{k}={suggest_parameter(trial, k, v)}" for k, v in cfg.space.items()]
 
         cmd = [sys.executable, "run_experiments.py", "hydra.mode=RUN", f"hydra.run.dir={out}", *cfg.base_overrides, *overrides]
-        rc = subprocess.run(cmd).returncode
-        result = out / "result.json"
+        rc = subprocess.run(cmd, env=env).returncode
 
         if rc != 0 or not result.exists():
             raise RuntimeError(f"trial {trial.number} failed")
@@ -77,21 +95,30 @@ def make_objective(cfg: DictConfig) -> Callable:
 def parse_args():
     p = argparse.ArgumentParser(description="Run Optuna trials for the thesis experiments.")
     p.add_argument("config", help="path to the optuna YAML, e.g. experiments/optuna/shd_alif.yaml")
-    p.add_argument("--n_trials", type=int, default=20, help="number of trials this worker runs")
     p.add_argument("--timeout", type=float, default=None, help="stop after this many seconds")
+    p.add_argument("--log_study", action="store_true", help="only log the finished study to MLflow")
     return p.parse_args()
 
 if __name__ == "__main__":
     args = parse_args()
     cfg: DictConfig = OmegaConf.load(args.config)
     storage = make_storage(cfg.storage)
+    client = MlflowClient(tracking_uri())
 
-    study = optuna.create_study(study_name=cfg.study_name, storage=storage, direction="maximize", load_if_exists=True, sampler=optuna.samplers.TPESampler(seed=cfg.sampler_seed))
-    
-    
-    study.optimize(make_objective(cfg), n_trials=cfg.n_trials, timeout=args.timeout, catch=(RuntimeError,))
+    stamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+    job = os.environ.get("SLURM_JOB_ID", "local")
+    with log_handler(path=Path("results") / "optuna" / f"{stamp}_{job}.log"):
+        if not args.log_study:
+            seed = cfg.sampler_seed + int(os.environ.get("SLURM_ARRAY_TASK_ID", 0))
+            study = optuna.create_study(study_name=cfg.study_name, storage=storage, direction=cfg.direction, load_if_exists=True, sampler=optuna.samplers.TPESampler(seed=seed))
+            parent_id = get_parent_run_id(client, study, cfg)
+            study.optimize(make_objective(cfg, parent_id), n_trials=cfg.n_trials, timeout=args.timeout, catch=(RuntimeError,))
+
+        if args.log_study or not on_slurm():
+            log_study(client, cfg)
 
     # run with:
     # python optimize.py experiments/optuna/shd_alif.yaml --timeout 7200
-    # sbatch --array=1-4 --gres=gpu:1 --wrap "python optimize.py experiments/optuna/shd_alif.yaml"
+    # JOB=$(sbatch --parsable --array=1-4 --gres=gpu:1 --wrap "python optimize.py experiments/optuna/shd_alif.yaml")
+    # sbatch --dependency=afterany:$JOB --wrap "python optimize.py experiments/optuna/shd_alif.yaml --log_study"
     # optuna-dashboard results/optuna/journal.log
