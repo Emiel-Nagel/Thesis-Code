@@ -10,6 +10,7 @@ from typing import Any, Callable
 import argparse
 import os
 from datetime import datetime
+import logging
 
 from thesis_code.config_registry import MlflowClient, tracking_uri, log, log_handler
 
@@ -107,6 +108,7 @@ if __name__ == "__main__":
 
     stamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     job = os.environ.get("SLURM_JOB_ID", "local")
+    logging.basicConfig(level=logging.INFO, format="[%(asctime)s][%(name)s][%(levelname)s] - %(message)s")
     with log_handler(path=Path("results") / "optuna" / f"{stamp}_{job}.log"):
         if not args.log_study:
             seed = cfg.sampler_seed + int(os.environ.get("SLURM_ARRAY_TASK_ID", 0))

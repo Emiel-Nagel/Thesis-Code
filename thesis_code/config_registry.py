@@ -186,7 +186,7 @@ class MlflowConfig:
     sweep_name: str = "${now:%Y-%m-%d_%H-%M-%S}"
 
 @dataclass
-class BaseConig:
+class BaseConfig:
     defaults: list[Any] = field(default_factory=lambda: [
         "_self_",
         {"scheduled": MISSING},
@@ -206,7 +206,7 @@ class BaseConig:
     mlflow: MlflowConfig = field(default_factory=MlflowConfig)
 
 @dataclass
-class Config(BaseConig):
+class Config(BaseConfig):
     net: Any = MISSING
     task: Any = MISSING
     training: Any = MISSING
@@ -218,5 +218,5 @@ logging.captureWarnings(True)
 
 def _on_term(signum, frame):
     log.error("Received %s (SLURM timeout or cancel?)", signal.Signals(signum).name)
-    raise SystemExit(1)                    # goes through the except block above
+    raise SystemExit(1)
 signal.signal(signal.SIGTERM, _on_term)
